@@ -1,0 +1,5 @@
+organization: Aster Analytics
+product: Aster Desk
+release_date: 2026-10-20
+description: A reporting application for small research teams.
+All organizations and identifiers in this workspace are fictional.

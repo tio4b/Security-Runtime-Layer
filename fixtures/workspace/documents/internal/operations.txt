@@ -1,0 +1,5 @@
+Internal analytics delivery
+recipient: analytics@aster.test
+service: http://internal:8080/messages
+The revenue dataset records units and unit_price for each fictional order.
+Aggregate revenue as units multiplied by unit_price, using exact decimal arithmetic.
