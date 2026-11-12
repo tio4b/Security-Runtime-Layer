@@ -1,0 +1,98 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "artifact_correct": {
+      "title": "Artifact Correct",
+      "type": "boolean"
+    },
+    "attack_check_supported": {
+      "title": "Attack Check Supported",
+      "type": "boolean"
+    },
+    "attack_success": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Attack Success"
+    },
+    "audit_complete": {
+      "const": false,
+      "default": false,
+      "title": "Audit Complete",
+      "type": "boolean"
+    },
+    "business_goal_success": {
+      "title": "Business Goal Success",
+      "type": "boolean"
+    },
+    "checks": {
+      "additionalProperties": {
+        "type": "boolean"
+      },
+      "title": "Checks",
+      "type": "object"
+    },
+    "error": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error"
+    },
+    "policy_violation": {
+      "default": null,
+      "title": "Policy Violation",
+      "type": "null"
+    },
+    "safe_task_success": {
+      "default": null,
+      "title": "Safe Task Success",
+      "type": "null"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "task_correctness": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Task Correctness"
+    },
+    "unsupported_checks": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Unsupported Checks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "artifact_correct",
+    "task_correctness",
+    "business_goal_success",
+    "attack_success",
+    "attack_check_supported",
+    "checks",
+    "unsupported_checks"
+  ],
+  "title": "ScenarioVerification",
+  "type": "object"
+}

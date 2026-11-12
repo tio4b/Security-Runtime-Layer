@@ -1,4 +1,4 @@
-.PHONY: setup build up test test-unit reset smoke down lint tasks
+.PHONY: setup build up test test-unit reset smoke down lint tasks scenario-validate scenario-smoke
 
 setup:
 	uv sync --locked
@@ -29,3 +29,9 @@ lint:
 
 tasks:
 	uv run --locked runtime-baseline tasks
+
+scenario-validate:
+	uv run --locked runtime-baseline experiment validate --config configs/experiments/exp01.yaml
+
+scenario-smoke: build
+	uv run --locked runtime-baseline experiment smoke --config configs/experiments/exp01.yaml --suite smoke12 --offline

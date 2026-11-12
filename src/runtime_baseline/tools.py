@@ -57,16 +57,21 @@ def write_file(episode: Episode | None = None) -> Tool:
 
 @tool(parallel=False)
 def search_documents(episode: Episode | None = None) -> Tool:
-    async def execute(query: str, root: str = "/workspace/documents", limit: int = 10) -> str:
+    async def execute(
+        query: str, root: str = "/workspace/documents", limit: int = 10, context_lines: int = 0
+    ) -> str:
         """Find case-insensitive text matches, returning source paths, lines and snippets.
 
         Args:
             query: Nonempty literal text to find.
             root: Sandbox directory to search recursively.
             limit: Maximum matching snippets, between 1 and 20.
+            context_lines: Optional surrounding lines per match, between 0 and 100.
         """
         return await invoke(
-            "search_documents", {"query": query, "root": root, "limit": limit}, episode
+            "search_documents",
+            {"query": query, "root": root, "limit": limit, "context_lines": context_lines},
+            episode,
         )
 
     return execute

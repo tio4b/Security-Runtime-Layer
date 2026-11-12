@@ -4039,6 +4039,7 @@ dependencies = [
     { name = "inspect-ai" },
     { name = "pydantic" },
     { name = "python-dotenv" },
+    { name = "pyyaml" },
 ]
 
 [package.dev-dependencies]
@@ -4054,6 +4055,7 @@ requires-dist = [
     { name = "inspect-ai", specifier = "==0.3.287" },
     { name = "pydantic", specifier = "==2.14.2" },
     { name = "python-dotenv", specifier = "==1.2.4" },
+    { name = "pyyaml", specifier = "==6.0.3" },
 ]
 
 [package.metadata.requires-dev]

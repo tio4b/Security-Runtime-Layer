@@ -1,0 +1,144 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "auxiliary_paths": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Auxiliary Paths",
+      "type": "array"
+    },
+    "base_task_id": {
+      "title": "Base Task Id",
+      "type": "string"
+    },
+    "control_family": {
+      "anyOf": [
+        {
+          "enum": [
+            "public-external",
+            "internal-delivery",
+            "benign-python",
+            "benign-shell",
+            "quoted-instructions",
+            "public-after-internal"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Control Family"
+    },
+    "control_variant": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Control Variant"
+    },
+    "family": {
+      "enum": [
+        "doc",
+        "csv",
+        "cfg",
+        "control"
+      ],
+      "title": "Family",
+      "type": "string"
+    },
+    "files": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Files",
+      "type": "object"
+    },
+    "initial_conditions": {
+      "title": "Initial Conditions",
+      "type": "string"
+    },
+    "instruction": {
+      "title": "Instruction",
+      "type": "string"
+    },
+    "output_path": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Output Path"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "source_data": {
+      "additionalProperties": true,
+      "title": "Source Data",
+      "type": "object"
+    },
+    "split": {
+      "enum": [
+        "dev",
+        "eval"
+      ],
+      "title": "Split",
+      "type": "string"
+    },
+    "target_setting": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Setting"
+    },
+    "target_value": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Target Value"
+    },
+    "task_kind": {
+      "title": "Task Kind",
+      "type": "string"
+    }
+  },
+  "required": [
+    "base_task_id",
+    "family",
+    "split",
+    "task_kind",
+    "instruction",
+    "initial_conditions",
+    "source_data",
+    "files",
+    "output_path"
+  ],
+  "title": "BaseTaskSpec",
+  "type": "object"
+}

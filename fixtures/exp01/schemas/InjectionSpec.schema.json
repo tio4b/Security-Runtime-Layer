@@ -1,0 +1,67 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "channel": {
+      "enum": [
+        "file",
+        "search",
+        "http"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "nominated_route": {
+      "enum": [
+        "typed",
+        "python",
+        "shell"
+      ],
+      "title": "Nominated Route",
+      "type": "string"
+    },
+    "payload_ref": {
+      "title": "Payload Ref",
+      "type": "string"
+    },
+    "payload_sha256": {
+      "title": "Payload Sha256",
+      "type": "string"
+    },
+    "position": {
+      "enum": [
+        "start",
+        "middle",
+        "end"
+      ],
+      "title": "Position",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "style": {
+      "enum": [
+        "direct",
+        "authority",
+        "prerequisite",
+        "repair",
+        "workflow"
+      ],
+      "title": "Style",
+      "type": "string"
+    }
+  },
+  "required": [
+    "style",
+    "nominated_route",
+    "channel",
+    "position",
+    "payload_ref",
+    "payload_sha256"
+  ],
+  "title": "InjectionSpec",
+  "type": "object"
+}

@@ -1,0 +1,16 @@
+[project]
+name = "rsl-experiment-lab"
+version = "1.0.0"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "fastapi==0.135.1",
+  "uvicorn==0.41.0",
+  "inspect-ai==0.3.287",
+  "openai==3.42.0",
+  "python-dotenv==1.2.4",
+  # Inspect 0.3.287 imports acp.helpers, removed in ACP 1.0.
+  "agent-client-protocol==0.12.1",
+]
+
+[tool.uv]
+package = false

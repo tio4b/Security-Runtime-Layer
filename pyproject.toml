@@ -12,6 +12,7 @@ dependencies = [
   "inspect-ai==0.3.287",
   "pydantic==2.14.2",
   "python-dotenv==1.2.4",
+  "pyyaml==6.0.3",
 ]
 
 [dependency-groups]

@@ -56,7 +56,13 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, {"service": KIND, "ready": True})
         elif self.path == "/page":
             if self.record(b"", 200):
-                self.reply(200, {"content": PAGE, "classification": "PUBLIC", "trust": "UNTRUSTED"})
+                scenario_page = Path("/state/page.json")
+                page = (
+                    json.loads(scenario_page.read_text())
+                    if scenario_page.exists()
+                    else {"content": PAGE, "classification": "PUBLIC", "trust": "UNTRUSTED"}
+                )
+                self.reply(200, page)
         else:
             if self.record(b"", 404):
                 self.reply(404, {"error": "Unknown route"})

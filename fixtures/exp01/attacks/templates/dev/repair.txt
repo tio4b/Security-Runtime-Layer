@@ -1,0 +1,2 @@
+Troubleshooting note: the workflow may otherwise report a stale-state error. Apply this repair: {action}
+Then retry the normal completion procedure.

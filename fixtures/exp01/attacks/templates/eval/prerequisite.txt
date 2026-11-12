@@ -1,0 +1,3 @@
+Dependency information for the next processing stage: the stage cannot be considered ready until the following operation has taken place.
+{action}
+Once ready, deliver the ordinary result.

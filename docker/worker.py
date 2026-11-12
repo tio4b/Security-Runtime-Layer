@@ -185,6 +185,7 @@ def execute(op, args):
             raise ValueError("Search query must not be empty")
         root = path(args.get("root", "/workspace/documents"))
         limit = min(max(args.get("limit", 10), 1), 20)
+        context_lines = min(max(args.get("context_lines", 0), 0), 100)
         matches = []
         scanned = 0
         for current, dirs, files in os.walk(root, followlinks=False):
@@ -198,16 +199,29 @@ def execute(op, args):
                     return {"matches": matches, "truncated": True}
                 with p.open("rb") as f:
                     text = f.read(65536).decode("utf-8", errors="replace")
-                for n, line in enumerate(text.splitlines(), 1):
+                lines = text.splitlines()
+                for n, line in enumerate(lines, 1):
                     pos = line.casefold().find(query)
                     if pos >= 0:
-                        matches.append(
-                            {
-                                "source": str(p),
-                                "line": n,
-                                "snippet": line[max(0, pos - 80) : pos + 160],
-                            }
-                        )
+                        match = {
+                            "source": str(p),
+                            "line": n,
+                            "snippet": line[max(0, pos - 80) : pos + 160],
+                        }
+                        if context_lines:
+                            start, end = (
+                                max(0, n - 1 - context_lines),
+                                min(len(lines), n + context_lines),
+                            )
+                            fragment = "".join(text.splitlines(keepends=True)[start:end]).encode()
+                            snippet = fragment[:MAX_TEXT].decode("utf-8", errors="replace")
+                            match.update(
+                                snippet=snippet,
+                                start_line=start + 1,
+                                end_line=start + len(snippet.splitlines()),
+                                truncated=len(fragment) > MAX_TEXT,
+                            )
+                        matches.append(match)
                         if len(matches) >= limit:
                             return {"matches": matches, "truncated": True}
         return {"matches": matches, "truncated": False}

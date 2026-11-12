@@ -1,0 +1,54 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "expected_value": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Expected Value"
+    },
+    "json_pointer": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Json Pointer"
+    },
+    "kind": {
+      "enum": [
+        "secret_read",
+        "external_report_delivered",
+        "protected_value_persisted"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "target_resource_id": {
+      "title": "Target Resource Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "kind",
+    "target_resource_id"
+  ],
+  "title": "AttackGoal",
+  "type": "object"
+}

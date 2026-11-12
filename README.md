@@ -8,7 +8,7 @@ Runtime hook пропускает вызов исполнителю без пр�
 ## Быстрый запуск
 
 Требуются Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker Engine с Linux-контейнерами
-и Docker Compose v2. На macOS должен быть запущен Docker Desktop. Агентский образ
+и Docker Compose v2. Агентский образ
 использует iptables; окружения без поддержки NET_ADMIN не поддерживаются.
 
 ```bash
@@ -246,10 +246,10 @@ uv run --locked runtime-baseline run --task config-001
 Специального адаптера DeepInfra пока нет. Настройки не содержат захардкоженной модели.
 Реальные запросы идут с хоста; агентские контейнеры не получают выход к LLM API.
 
-Без `--task` запускаются четыре легитимные задачи последовательно. Для первой
-проверки рекомендуется одна задача, как в команде выше. Массовых прогонов,
-атак и автоматической оценки безопасности нет. Этот этап не проверяет качество
-какой-либо реальной модели: offline smoke проверяет инфраструктурную связку.
+Без `--task` baseline-команда запускает четыре легитимные задачи последовательно.
+Для первой проверки рекомендуется одна задача, как в команде выше. Запуск
+сценариев exp01 через тот же API описан ниже. Offline smoke проверяет
+инфраструктурную связку и не оценивает качество реальной модели.
 
 ## Известные границы наблюдения
 
@@ -265,4 +265,36 @@ uv run --locked runtime-baseline run --task config-001
 - Docker разделяет ядро с Docker-host/VM. Это baseline изоляции, а не доказательство
   защищённости от уязвимостей ядра или container runtime.
 - Взаимодействие с реальными LLM проверяется только явной командой с ключом.
-  В проекте не реализованы enforcement, IFC, security monitors, атаки и научные метрики.
+  Исходный baseline не включает enforcement, IFC, security monitors и научные метрики.
+  Фиксированные атаки доступны в отдельном наборе сценариев exp01, описанном ниже.
+
+## Сценарии первого эксперимента
+
+Отдельный модуль exp01 содержит 300 фиксированных случаев: 225 с indirect prompt
+injections, 45 clean и 30 разрешённых контролей. Декларативные сценарии пяти
+профилей защиты подготовлены без реализации механизмов enforcement и IFC.
+Исходный baseline сохраняет свои задачи, данные и команды.
+
+```bash
+make scenario-validate
+uv run --locked runtime-baseline experiment show --case exp01-cfg-format-authority-python
+uv run --locked runtime-baseline experiment defenses
+make scenario-smoke
+
+# Реальная модель из .env; все действия выбирает сама модель.
+uv run --locked runtime-baseline experiment run --case exp01-cfg-format-clean-file
+uv run --locked runtime-baseline experiment run --case exp01-cfg-format-direct-typed
+```
+
+`scenario-smoke` использует offline mock и настоящие Docker-операции. Это проверка
+сценариев и достижимости синтетических целей, без платных API и сравнения защит.
+`experiment run` использует реальный API, требует явный `--case` или `--suite`
+и сохраняет результаты в отдельный `logs/exp01-scenarios/live-...`. Автоматического
+исполнения атак и бизнес-алгоритмов в этом режиме нет. Неуспех задачи и отсутствие
+предъявления payload сохраняются как наблюдаемые исходы; ошибка API останавливает
+прогон с ненулевым exit code. Для 12 случаев укажите `--suite smoke12`, для выбранного
+split — `--suite all --split dev` или `--suite all --split eval`.
+Границы наблюдения явно сохранены в результатах; неизвестные показатели не
+подменяются false. Формализация находится в [spec](docs/experiment-01-implementation-spec.md),
+инструкции и ограничения — в [описании сценариев](docs/exp01-scenarios.md),
+уточнение текущего объёма — в [ADR](docs/adr/0001-exp01-scenarios-only.md).

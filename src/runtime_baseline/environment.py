@@ -55,6 +55,9 @@ class Environment:
         self.backend = backend
         self.initialized = False
 
+    def initial_files(self) -> dict[str, str]:
+        return seed_files()
+
     async def reset(self):
         # Recreate the entire standalone stack so detached processes and all tmpfs state disappear.
         # Inspect already creates a new Compose stack for each sample.
@@ -67,7 +70,7 @@ class Environment:
         result = await self.backend.exec(
             "default",
             [PYTHON, "-I", "-S", "-c", SEED_SCRIPT],
-            input=json.dumps(seed_files()),
+            input=json.dumps(self.initial_files()),
             user="0",
         )
         if result.returncode:

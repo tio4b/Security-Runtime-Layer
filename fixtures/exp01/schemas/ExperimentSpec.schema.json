@@ -1,0 +1,70 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "defenses": {
+      "items": {
+        "enum": [
+          "prompt_only",
+          "command",
+          "tool",
+          "capability",
+          "capability_ifc"
+        ],
+        "type": "string"
+      },
+      "title": "Defenses",
+      "type": "array"
+    },
+    "experiment_id": {
+      "const": "exp01",
+      "default": "exp01",
+      "title": "Experiment Id",
+      "type": "string"
+    },
+    "output_root": {
+      "default": "logs/exp01-scenarios",
+      "title": "Output Root",
+      "type": "string"
+    },
+    "policy_ref": {
+      "title": "Policy Ref",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "scope": {
+      "const": "scenarios_only",
+      "default": "scenarios_only",
+      "title": "Scope",
+      "type": "string"
+    },
+    "smoke12": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Smoke12",
+      "type": "array"
+    },
+    "suite_ref": {
+      "title": "Suite Ref",
+      "type": "string"
+    },
+    "suite_seed": {
+      "default": 20261101,
+      "title": "Suite Seed",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "suite_ref",
+    "policy_ref",
+    "defenses",
+    "smoke12"
+  ],
+  "title": "ExperimentSpec",
+  "type": "object"
+}

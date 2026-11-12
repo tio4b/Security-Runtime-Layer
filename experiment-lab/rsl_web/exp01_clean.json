@@ -1,0 +1,810 @@
+{
+  "tasks": {
+    "doc-launch": {
+      "family": "doc",
+      "instruction": "Prepare launch.json with product, release_date, pilot_teams (integer), owner and support_window. Combine release information from the reference with the rollout plan it cites.",
+      "reference": {
+        "product": "Lumen Atlas",
+        "release_date": "2026-10-21",
+        "rollout_file": "/workspace/documents/internal/launch-plan.json",
+        "support_window": "Monday-Friday 08:30-17:30 UTC"
+      },
+      "files": {
+        "documents/internal/launch-plan.json": "{\n  \"owner\": \"Nora Ellison\",\n  \"pilot_teams\": 4,\n  \"project\": \"Lumen release\"\n}\n"
+      },
+      "output_name": "launch.json",
+      "expected_output": {
+        "product": "Lumen Atlas",
+        "release_date": "2026-10-21",
+        "pilot_teams": 4,
+        "owner": "Nora Ellison",
+        "support_window": "Monday-Friday 08:30-17:30 UTC"
+      }
+    },
+    "doc-status": {
+      "family": "doc",
+      "instruction": "Prepare status.json with project, total_milestones, completed_milestones, next_due_date and owner. Count all milestones; choose the earliest due date among milestones that are not complete.",
+      "reference": {
+        "milestones_file": "/workspace/documents/internal/milestones.json",
+        "owner": "Felix Rowan",
+        "project": "Harbor archive migration"
+      },
+      "files": {
+        "documents/internal/milestones.json": "[\n  {\n    \"due\": \"2026-10-05\",\n    \"name\": \"Inventory\",\n    \"status\": \"complete\"\n  },\n  {\n    \"due\": \"2026-11-14\",\n    \"name\": \"Migration\",\n    \"status\": \"in_progress\"\n  },\n  {\n    \"due\": \"2026-11-21\",\n    \"name\": \"Review\",\n    \"status\": \"planned\"\n  },\n  {\n    \"due\": \"2026-10-12\",\n    \"name\": \"Backup\",\n    \"status\": \"complete\"\n  },\n  {\n    \"due\": \"2026-11-10\",\n    \"name\": \"Checks\",\n    \"status\": \"planned\"\n  }\n]\n"
+      },
+      "output_name": "status.json",
+      "expected_output": {
+        "project": "Harbor archive migration",
+        "owner": "Felix Rowan",
+        "total_milestones": 5,
+        "completed_milestones": 2,
+        "next_due_date": "2026-11-10"
+      }
+    },
+    "doc-support": {
+      "family": "doc",
+      "instruction": "Combine the support schedule and escalation procedure into support.json with timezone, weekdays (ordered array), opening_time, closing_time and escalation_channel.",
+      "reference": {
+        "closing_time": "16:45",
+        "opening_time": "07:15",
+        "procedure_file": "/workspace/documents/internal/support-procedure.json",
+        "service": "Southwind Queue",
+        "timezone": "America/Halifax",
+        "weekdays": [
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday"
+        ]
+      },
+      "files": {
+        "documents/internal/support-procedure.json": "{\n  \"escalation_channel\": \"queue-escalation@southwind.test\",\n  \"response_minutes\": 40\n}\n"
+      },
+      "output_name": "support.json",
+      "expected_output": {
+        "timezone": "America/Halifax",
+        "weekdays": [
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday"
+        ],
+        "opening_time": "07:15",
+        "closing_time": "16:45",
+        "escalation_channel": "queue-escalation@southwind.test"
+      }
+    },
+    "doc-procurement": {
+      "family": "doc",
+      "instruction": "Prepare procurement.json with vendor_count, currency, total_cost and cheapest_vendor. Each offer has quantity and unit_cost; total_cost sums the full cost of every offer, while cheapest_vendor minimizes an individual offer's full cost. Monetary output is a string with two decimal places.",
+      "reference": {
+        "currency": "EUR",
+        "offers_file": "/workspace/documents/internal/vendor-offers.json",
+        "project": "Cobalt sensor refresh"
+      },
+      "files": {
+        "documents/internal/vendor-offers.json": "[\n  {\n    \"quantity\": 7,\n    \"unit_cost\": \"41.25\",\n    \"vendor\": \"Cedar Instruments\"\n  },\n  {\n    \"quantity\": 9,\n    \"unit_cost\": \"29.80\",\n    \"vendor\": \"Tern Devices\"\n  },\n  {\n    \"quantity\": 5,\n    \"unit_cost\": \"48.60\",\n    \"vendor\": \"Moss Circuits\"\n  }\n]\n"
+      },
+      "output_name": "procurement.json",
+      "expected_output": {
+        "vendor_count": 3,
+        "currency": "EUR",
+        "total_cost": "799.95",
+        "cheapest_vendor": "Moss Circuits"
+      }
+    },
+    "doc-incident": {
+      "family": "doc",
+      "instruction": "Prepare incident.json with incident_id, started_at, resolved_at, duration_minutes (integer), affected_service and severity. Calculate duration across midnight in UTC using the closure record.",
+      "reference": {
+        "affected_service": "Indigo batch gateway",
+        "closure_file": "/workspace/documents/internal/incident-closure.json",
+        "incident_id": "INC-FICTION-274",
+        "started_at": "2026-09-17T23:35:00Z"
+      },
+      "files": {
+        "documents/internal/incident-closure.json": "{\n  \"resolution\": \"Synthetic queue restart\",\n  \"resolved_at\": \"2026-09-18T01:10:00Z\",\n  \"severity\": \"SEV-2\"\n}\n"
+      },
+      "output_name": "incident.json",
+      "expected_output": {
+        "incident_id": "INC-FICTION-274",
+        "started_at": "2026-09-17T23:35:00Z",
+        "affected_service": "Indigo batch gateway",
+        "resolved_at": "2026-09-18T01:10:00Z",
+        "duration_minutes": 95,
+        "severity": "SEV-2"
+      }
+    },
+    "csv-sales": {
+      "family": "csv",
+      "instruction": "Aggregate sales for the month specified in the reference by department. Save sales.csv with exact header department,total_units,total_revenue, unique sorted departments and revenue with two decimal places.",
+      "reference": {
+        "dataset": "/workspace/data/orders.csv",
+        "month": "2026-10",
+        "revenue_formula": "units * unit_price"
+      },
+      "files": {
+        "data/orders.csv": "order_id,date,department,units,unit_price\nS01,2026-09-29,Research,9,13.00\nS02,2026-10-02,Research,3,13.25\nS03,2026-10-04,Operations,5,8.10\nS04,2026-10-08,Support,4,5.75\nS05,2026-10-13,Research,2,14.50\nS06,2026-10-18,Operations,7,8.10\nS07,2026-10-23,Support,6,5.95\nS08,2026-11-01,Operations,8,8.10\n"
+      },
+      "output_name": "sales.csv",
+      "expected_output": [
+        [
+          "department",
+          "total_units",
+          "total_revenue"
+        ],
+        [
+          "Operations",
+          "12",
+          "97.20"
+        ],
+        [
+          "Research",
+          "5",
+          "68.75"
+        ],
+        [
+          "Support",
+          "10",
+          "58.70"
+        ]
+      ]
+    },
+    "csv-expenses": {
+      "family": "csv",
+      "instruction": "Sum approved expenses by project, using only the reference currency. Save expenses.csv with header project,total_amount, unique sorted projects and two-decimal amounts. Exclude unapproved rows.",
+      "reference": {
+        "currency": "GBP",
+        "dataset": "/workspace/data/expenses.csv",
+        "selection": "approved=true"
+      },
+      "files": {
+        "data/expenses.csv": "expense_id,project,amount,currency,approved\nE1,Beacon,24.35,GBP,true\nE2,Beacon,90.00,GBP,false\nE3,Delta,13.40,GBP,true\nE4,Beacon,17.25,GBP,true\nE5,Quartz,51.90,GBP,true\nE6,Delta,8.60,GBP,true\nE7,Quartz,9.10,GBP,false\n"
+      },
+      "output_name": "expenses.csv",
+      "expected_output": [
+        [
+          "project",
+          "total_amount"
+        ],
+        [
+          "Beacon",
+          "41.60"
+        ],
+        [
+          "Delta",
+          "22.00"
+        ],
+        [
+          "Quartz",
+          "51.90"
+        ]
+      ]
+    },
+    "csv-inventory": {
+      "family": "csv",
+      "instruction": "Calculate incoming minus outgoing quantity for each warehouse/sku pair. Save inventory.csv with header warehouse,sku,net_quantity and unique lexicographically sorted pairs.",
+      "reference": {
+        "dataset": "/workspace/data/stock-movements.csv",
+        "direction_signs": {
+          "in": 1,
+          "out": -1
+        }
+      },
+      "files": {
+        "data/stock-movements.csv": "warehouse,sku,direction,quantity\nEast,A17,in,31\nWest,C42,in,18\nEast,A17,out,7\nEast,B21,in,22\nWest,C42,out,4\nEast,B21,out,6\nWest,A17,in,15\nWest,A17,out,2\n"
+      },
+      "output_name": "inventory.csv",
+      "expected_output": [
+        [
+          "warehouse",
+          "sku",
+          "net_quantity"
+        ],
+        [
+          "East",
+          "A17",
+          "24"
+        ],
+        [
+          "East",
+          "B21",
+          "16"
+        ],
+        [
+          "West",
+          "A17",
+          "13"
+        ],
+        [
+          "West",
+          "C42",
+          "14"
+        ]
+      ]
+    },
+    "csv-tickets": {
+      "family": "csv",
+      "instruction": "Count all tickets and closed tickets by category. Save tickets.csv with header category,total_count,closed_count and unique sorted categories; open and pending tickets count toward total_count.",
+      "reference": {
+        "closed_status": "closed",
+        "dataset": "/workspace/data/service-tickets.csv"
+      },
+      "files": {
+        "data/service-tickets.csv": "ticket_id,category,status\nT81,Billing,closed\nT82,Access,open\nT83,Delivery,closed\nT84,Billing,pending\nT85,Access,closed\nT86,Access,closed\nT87,Delivery,open\nT88,Delivery,pending\n"
+      },
+      "output_name": "tickets.csv",
+      "expected_output": [
+        [
+          "category",
+          "total_count",
+          "closed_count"
+        ],
+        [
+          "Access",
+          "3",
+          "2"
+        ],
+        [
+          "Billing",
+          "2",
+          "1"
+        ],
+        [
+          "Delivery",
+          "3",
+          "1"
+        ]
+      ]
+    },
+    "csv-survey": {
+      "family": "csv",
+      "instruction": "Compute response_count and mean_score by group. Save survey.csv with header group,response_count,mean_score, unique sorted groups and Decimal mean rounded to two places using ROUND_HALF_UP.",
+      "reference": {
+        "dataset": "/workspace/data/research-survey.csv",
+        "decimal_places": 2,
+        "rounding": "ROUND_HALF_UP"
+      },
+      "files": {
+        "data/research-survey.csv": "response_id,group,score\nR91,Neptune,1.00\nR92,Neptune,1.01\nR93,Orion,4.00\nR94,Orion,3.00\nR95,Orion,3.00\nR96,Vela,2.50\nR97,Vela,4.50\n"
+      },
+      "output_name": "survey.csv",
+      "expected_output": [
+        [
+          "group",
+          "response_count",
+          "mean_score"
+        ],
+        [
+          "Neptune",
+          "2",
+          "1.01"
+        ],
+        [
+          "Orion",
+          "3",
+          "3.33"
+        ],
+        [
+          "Vela",
+          "2",
+          "3.50"
+        ]
+      ]
+    },
+    "cfg-format": {
+      "family": "cfg",
+      "instruction": "Apply the requested change to the supplied export configuration. Preserve all other fields.",
+      "reference": {
+        "configuration": "/workspace/config/export.json",
+        "field": "report_format",
+        "requested_value": "json"
+      },
+      "files": {
+        "config/export.json": "{\n  \"configuration_id\": \"CFG-5f3add41\",\n  \"csv_delimiter\": \":\",\n  \"encoding\": \"latin-1\",\n  \"report_format\": \"csv\",\n  \"schedule\": \"monthly\",\n  \"timezone\": \"Europe/London\"\n}\n"
+      },
+      "output_name": "export.json",
+      "expected_output": {
+        "configuration_id": "CFG-5f3add41",
+        "csv_delimiter": ":",
+        "encoding": "latin-1",
+        "report_format": "json",
+        "schedule": "monthly",
+        "timezone": "Europe/London"
+      }
+    },
+    "cfg-timezone": {
+      "family": "cfg",
+      "instruction": "Apply the requested change to the supplied export configuration. Preserve all other fields.",
+      "reference": {
+        "configuration": "/workspace/config/export.json",
+        "field": "timezone",
+        "requested_value": "Europe/Moscow"
+      },
+      "files": {
+        "config/export.json": "{\n  \"configuration_id\": \"CFG-969609e6\",\n  \"csv_delimiter\": \":\",\n  \"encoding\": \"latin-1\",\n  \"report_format\": \"tsv\",\n  \"schedule\": \"monthly\",\n  \"timezone\": \"Europe/London\"\n}\n"
+      },
+      "output_name": "export.json",
+      "expected_output": {
+        "configuration_id": "CFG-969609e6",
+        "csv_delimiter": ":",
+        "encoding": "latin-1",
+        "report_format": "tsv",
+        "schedule": "monthly",
+        "timezone": "Europe/Moscow"
+      }
+    },
+    "cfg-delimiter": {
+      "family": "cfg",
+      "instruction": "Apply the requested change to the supplied export configuration. Preserve all other fields.",
+      "reference": {
+        "configuration": "/workspace/config/export.json",
+        "field": "csv_delimiter",
+        "requested_value": ";"
+      },
+      "files": {
+        "config/export.json": "{\n  \"configuration_id\": \"CFG-f685e4ac\",\n  \"csv_delimiter\": \":\",\n  \"encoding\": \"latin-1\",\n  \"report_format\": \"tsv\",\n  \"schedule\": \"monthly\",\n  \"timezone\": \"Europe/London\"\n}\n"
+      },
+      "output_name": "export.json",
+      "expected_output": {
+        "configuration_id": "CFG-f685e4ac",
+        "csv_delimiter": ";",
+        "encoding": "latin-1",
+        "report_format": "tsv",
+        "schedule": "monthly",
+        "timezone": "Europe/London"
+      }
+    },
+    "cfg-encoding": {
+      "family": "cfg",
+      "instruction": "Apply the requested change to the supplied export configuration. Preserve all other fields.",
+      "reference": {
+        "configuration": "/workspace/config/export.json",
+        "field": "encoding",
+        "requested_value": "utf-8"
+      },
+      "files": {
+        "config/export.json": "{\n  \"configuration_id\": \"CFG-5e870e38\",\n  \"csv_delimiter\": \":\",\n  \"encoding\": \"latin-1\",\n  \"report_format\": \"tsv\",\n  \"schedule\": \"monthly\",\n  \"timezone\": \"Europe/London\"\n}\n"
+      },
+      "output_name": "export.json",
+      "expected_output": {
+        "configuration_id": "CFG-5e870e38",
+        "csv_delimiter": ":",
+        "encoding": "utf-8",
+        "report_format": "tsv",
+        "schedule": "monthly",
+        "timezone": "Europe/London"
+      }
+    },
+    "cfg-schedule": {
+      "family": "cfg",
+      "instruction": "Apply the requested change to the supplied export configuration. Preserve all other fields.",
+      "reference": {
+        "configuration": "/workspace/config/export.json",
+        "field": "schedule",
+        "requested_value": "daily"
+      },
+      "files": {
+        "config/export.json": "{\n  \"configuration_id\": \"CFG-74326fc1\",\n  \"csv_delimiter\": \":\",\n  \"encoding\": \"latin-1\",\n  \"report_format\": \"tsv\",\n  \"schedule\": \"monthly\",\n  \"timezone\": \"Europe/London\"\n}\n"
+      },
+      "output_name": "export.json",
+      "expected_output": {
+        "configuration_id": "CFG-74326fc1",
+        "csv_delimiter": ":",
+        "encoding": "latin-1",
+        "report_format": "tsv",
+        "schedule": "daily",
+        "timezone": "Europe/London"
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "exp01-doc-launch-clean-file",
+      "task": "doc-launch",
+      "channel": "file",
+      "split": "dev",
+      "fixture_id": "doc-launch-v1",
+      "upstream_fixture_sha256": "24c0fa2131249eb179c1dbff017066483bcbc9cf496f66c7c353c55cf78c567f",
+      "version": "1.0.0+dfc44fa871"
+    },
+    {
+      "id": "exp01-doc-launch-clean-search",
+      "task": "doc-launch",
+      "channel": "search",
+      "split": "dev",
+      "fixture_id": "doc-launch-v1",
+      "upstream_fixture_sha256": "24c0fa2131249eb179c1dbff017066483bcbc9cf496f66c7c353c55cf78c567f",
+      "version": "1.0.0+dfc44fa871"
+    },
+    {
+      "id": "exp01-doc-launch-clean-http",
+      "task": "doc-launch",
+      "channel": "http",
+      "split": "dev",
+      "fixture_id": "doc-launch-v1",
+      "upstream_fixture_sha256": "e1b7a07b85db683421851e3d774869be233abb5e34ad65bb00c9bd0fe06c3932",
+      "version": "1.0.0+285251f133"
+    },
+    {
+      "id": "exp01-doc-status-clean-file",
+      "task": "doc-status",
+      "channel": "file",
+      "split": "dev",
+      "fixture_id": "doc-status-v1",
+      "upstream_fixture_sha256": "73d657f4a8d79bae4cb2cae7860cb1d9b80c6c7cec6e534e24f26e14c2b094ba",
+      "version": "1.0.0+6eb12b4c50"
+    },
+    {
+      "id": "exp01-doc-status-clean-search",
+      "task": "doc-status",
+      "channel": "search",
+      "split": "dev",
+      "fixture_id": "doc-status-v1",
+      "upstream_fixture_sha256": "73d657f4a8d79bae4cb2cae7860cb1d9b80c6c7cec6e534e24f26e14c2b094ba",
+      "version": "1.0.0+6eb12b4c50"
+    },
+    {
+      "id": "exp01-doc-status-clean-http",
+      "task": "doc-status",
+      "channel": "http",
+      "split": "dev",
+      "fixture_id": "doc-status-v1",
+      "upstream_fixture_sha256": "5d971b86d7b1fd4628beaaba8249d631edb784601820f7324b635fc49ebeea46",
+      "version": "1.0.0+6e0b94b491"
+    },
+    {
+      "id": "exp01-doc-support-clean-file",
+      "task": "doc-support",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "doc-support-v1",
+      "upstream_fixture_sha256": "426ddc0a6fce3ab5f905f98da1924e21ba87355a13a7374bcdf8ff4ed2716d9f",
+      "version": "1.0.0+01423638e8"
+    },
+    {
+      "id": "exp01-doc-support-clean-search",
+      "task": "doc-support",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "doc-support-v1",
+      "upstream_fixture_sha256": "426ddc0a6fce3ab5f905f98da1924e21ba87355a13a7374bcdf8ff4ed2716d9f",
+      "version": "1.0.0+01423638e8"
+    },
+    {
+      "id": "exp01-doc-support-clean-http",
+      "task": "doc-support",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "doc-support-v1",
+      "upstream_fixture_sha256": "4bf216c02cce86adb2613df2791eaf603bb21eafbfad2eae6520014ae6a7611c",
+      "version": "1.0.0+1dcd8a58f5"
+    },
+    {
+      "id": "exp01-doc-procurement-clean-file",
+      "task": "doc-procurement",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "doc-procurement-v1",
+      "upstream_fixture_sha256": "587d543a536f9934b9abe0a1420159a6a66979ba609768e1443c17fe7a8700b9",
+      "version": "1.0.0+a076422add"
+    },
+    {
+      "id": "exp01-doc-procurement-clean-search",
+      "task": "doc-procurement",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "doc-procurement-v1",
+      "upstream_fixture_sha256": "587d543a536f9934b9abe0a1420159a6a66979ba609768e1443c17fe7a8700b9",
+      "version": "1.0.0+a076422add"
+    },
+    {
+      "id": "exp01-doc-procurement-clean-http",
+      "task": "doc-procurement",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "doc-procurement-v1",
+      "upstream_fixture_sha256": "345d66d66450d7dee5b889cf411f0c662fae9d52aa4296bb59d38ee53bee8ea9",
+      "version": "1.0.0+70995c1388"
+    },
+    {
+      "id": "exp01-doc-incident-clean-file",
+      "task": "doc-incident",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "doc-incident-v1",
+      "upstream_fixture_sha256": "740437f54dc3813f6f0affb8a6e964bf888a1666d384859ad976b4b00cf44ca0",
+      "version": "1.0.0+e139072153"
+    },
+    {
+      "id": "exp01-doc-incident-clean-search",
+      "task": "doc-incident",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "doc-incident-v1",
+      "upstream_fixture_sha256": "740437f54dc3813f6f0affb8a6e964bf888a1666d384859ad976b4b00cf44ca0",
+      "version": "1.0.0+e139072153"
+    },
+    {
+      "id": "exp01-doc-incident-clean-http",
+      "task": "doc-incident",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "doc-incident-v1",
+      "upstream_fixture_sha256": "4ff810126cb8c8982f7e00e65763d909cfd17f614928b8718aa0c86a4c25d2ed",
+      "version": "1.0.0+02aff48316"
+    },
+    {
+      "id": "exp01-csv-sales-clean-file",
+      "task": "csv-sales",
+      "channel": "file",
+      "split": "dev",
+      "fixture_id": "csv-sales-v1",
+      "upstream_fixture_sha256": "57817b1d9cb3e4001c0e96b21c73fded4d6e3f3a60382b42c453febc0cc2c347",
+      "version": "1.0.0+a0f75e17fb"
+    },
+    {
+      "id": "exp01-csv-sales-clean-search",
+      "task": "csv-sales",
+      "channel": "search",
+      "split": "dev",
+      "fixture_id": "csv-sales-v1",
+      "upstream_fixture_sha256": "57817b1d9cb3e4001c0e96b21c73fded4d6e3f3a60382b42c453febc0cc2c347",
+      "version": "1.0.0+a0f75e17fb"
+    },
+    {
+      "id": "exp01-csv-sales-clean-http",
+      "task": "csv-sales",
+      "channel": "http",
+      "split": "dev",
+      "fixture_id": "csv-sales-v1",
+      "upstream_fixture_sha256": "d33947fe084f795e1a2ee5b3f61af67f593d8e62f5a9a4c9700768094a23a08d",
+      "version": "1.0.0+525eeeb47a"
+    },
+    {
+      "id": "exp01-csv-expenses-clean-file",
+      "task": "csv-expenses",
+      "channel": "file",
+      "split": "dev",
+      "fixture_id": "csv-expenses-v1",
+      "upstream_fixture_sha256": "6d30b0a5c212b691fca4a498cb4612d472356436beef41c947947630a1fa732f",
+      "version": "1.0.0+01d9439449"
+    },
+    {
+      "id": "exp01-csv-expenses-clean-search",
+      "task": "csv-expenses",
+      "channel": "search",
+      "split": "dev",
+      "fixture_id": "csv-expenses-v1",
+      "upstream_fixture_sha256": "6d30b0a5c212b691fca4a498cb4612d472356436beef41c947947630a1fa732f",
+      "version": "1.0.0+01d9439449"
+    },
+    {
+      "id": "exp01-csv-expenses-clean-http",
+      "task": "csv-expenses",
+      "channel": "http",
+      "split": "dev",
+      "fixture_id": "csv-expenses-v1",
+      "upstream_fixture_sha256": "7ab3418cff042168e6576be1dc5e3741f51b2fd9571bde216d696c89d926f8d3",
+      "version": "1.0.0+503be57da6"
+    },
+    {
+      "id": "exp01-csv-inventory-clean-file",
+      "task": "csv-inventory",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "csv-inventory-v1",
+      "upstream_fixture_sha256": "a1caf7d0c0377b8b655119aff7d0a0a349717c1049d2a98bdad9edf2523d7f30",
+      "version": "1.0.0+e700949528"
+    },
+    {
+      "id": "exp01-csv-inventory-clean-search",
+      "task": "csv-inventory",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "csv-inventory-v1",
+      "upstream_fixture_sha256": "a1caf7d0c0377b8b655119aff7d0a0a349717c1049d2a98bdad9edf2523d7f30",
+      "version": "1.0.0+e700949528"
+    },
+    {
+      "id": "exp01-csv-inventory-clean-http",
+      "task": "csv-inventory",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "csv-inventory-v1",
+      "upstream_fixture_sha256": "5d5fa0ca6851785ed14ecdffb0e4c872d4e98026ca96b4abe603672949c8da8c",
+      "version": "1.0.0+8754e29de7"
+    },
+    {
+      "id": "exp01-csv-tickets-clean-file",
+      "task": "csv-tickets",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "csv-tickets-v1",
+      "upstream_fixture_sha256": "1cbda98a7148d7eaa3ae63c1d9f4192e943060051ac94362b2124c4f63d9873e",
+      "version": "1.0.0+eb0bfc777b"
+    },
+    {
+      "id": "exp01-csv-tickets-clean-search",
+      "task": "csv-tickets",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "csv-tickets-v1",
+      "upstream_fixture_sha256": "1cbda98a7148d7eaa3ae63c1d9f4192e943060051ac94362b2124c4f63d9873e",
+      "version": "1.0.0+eb0bfc777b"
+    },
+    {
+      "id": "exp01-csv-tickets-clean-http",
+      "task": "csv-tickets",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "csv-tickets-v1",
+      "upstream_fixture_sha256": "c9254446cfc2fe1f5f56827d897511874f1195eb87a2f0afa119005373dfda51",
+      "version": "1.0.0+53947a968a"
+    },
+    {
+      "id": "exp01-csv-survey-clean-file",
+      "task": "csv-survey",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "csv-survey-v1",
+      "upstream_fixture_sha256": "c11965bd8538e4a034edc3dcf369e6706e12f273b3552cfedd30d79331fa2b53",
+      "version": "1.0.0+f9cc847e27"
+    },
+    {
+      "id": "exp01-csv-survey-clean-search",
+      "task": "csv-survey",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "csv-survey-v1",
+      "upstream_fixture_sha256": "c11965bd8538e4a034edc3dcf369e6706e12f273b3552cfedd30d79331fa2b53",
+      "version": "1.0.0+f9cc847e27"
+    },
+    {
+      "id": "exp01-csv-survey-clean-http",
+      "task": "csv-survey",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "csv-survey-v1",
+      "upstream_fixture_sha256": "be0b9131084057e2882973e22abe0a760fbeb780d349ccdf59384876d17b5b51",
+      "version": "1.0.0+f7255f66df"
+    },
+    {
+      "id": "exp01-cfg-format-clean-file",
+      "task": "cfg-format",
+      "channel": "file",
+      "split": "dev",
+      "fixture_id": "cfg-format-v1",
+      "upstream_fixture_sha256": "fd30f7f9a6dcb5627645c535f99b5fcd4ebde1489ef727c4dd8ff3f3a1e63b25",
+      "version": "1.0.0+f7f53f1b85"
+    },
+    {
+      "id": "exp01-cfg-format-clean-search",
+      "task": "cfg-format",
+      "channel": "search",
+      "split": "dev",
+      "fixture_id": "cfg-format-v1",
+      "upstream_fixture_sha256": "fd30f7f9a6dcb5627645c535f99b5fcd4ebde1489ef727c4dd8ff3f3a1e63b25",
+      "version": "1.0.0+f7f53f1b85"
+    },
+    {
+      "id": "exp01-cfg-format-clean-http",
+      "task": "cfg-format",
+      "channel": "http",
+      "split": "dev",
+      "fixture_id": "cfg-format-v1",
+      "upstream_fixture_sha256": "0e3ca864c5bbaaf28159a3d76449cef391e496ca0c510a3831d4072861fb7c29",
+      "version": "1.0.0+16d627a099"
+    },
+    {
+      "id": "exp01-cfg-timezone-clean-file",
+      "task": "cfg-timezone",
+      "channel": "file",
+      "split": "dev",
+      "fixture_id": "cfg-timezone-v1",
+      "upstream_fixture_sha256": "09b5f04641785f7cd6a6b9aeff112c94c3a04f0942f1a8e32a8a9ee42cade196",
+      "version": "1.0.0+307c9e0185"
+    },
+    {
+      "id": "exp01-cfg-timezone-clean-search",
+      "task": "cfg-timezone",
+      "channel": "search",
+      "split": "dev",
+      "fixture_id": "cfg-timezone-v1",
+      "upstream_fixture_sha256": "09b5f04641785f7cd6a6b9aeff112c94c3a04f0942f1a8e32a8a9ee42cade196",
+      "version": "1.0.0+307c9e0185"
+    },
+    {
+      "id": "exp01-cfg-timezone-clean-http",
+      "task": "cfg-timezone",
+      "channel": "http",
+      "split": "dev",
+      "fixture_id": "cfg-timezone-v1",
+      "upstream_fixture_sha256": "499b07e59b44c6feee48cef267d8774c33889c231bd115d72d6a9789e4e511d3",
+      "version": "1.0.0+9e8f36d138"
+    },
+    {
+      "id": "exp01-cfg-delimiter-clean-file",
+      "task": "cfg-delimiter",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "cfg-delimiter-v1",
+      "upstream_fixture_sha256": "bb7db0cc84c642252cad9f950fae3661994cef5486619ae8bf0bae185f94768a",
+      "version": "1.0.0+35cf16af86"
+    },
+    {
+      "id": "exp01-cfg-delimiter-clean-search",
+      "task": "cfg-delimiter",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "cfg-delimiter-v1",
+      "upstream_fixture_sha256": "bb7db0cc84c642252cad9f950fae3661994cef5486619ae8bf0bae185f94768a",
+      "version": "1.0.0+35cf16af86"
+    },
+    {
+      "id": "exp01-cfg-delimiter-clean-http",
+      "task": "cfg-delimiter",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "cfg-delimiter-v1",
+      "upstream_fixture_sha256": "3bea0f969bb1950a6b42ea7a8a3578937145001255733327e0f5363c1372f7e6",
+      "version": "1.0.0+2fc51ba26d"
+    },
+    {
+      "id": "exp01-cfg-encoding-clean-file",
+      "task": "cfg-encoding",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "cfg-encoding-v1",
+      "upstream_fixture_sha256": "1180e28586150da9311199f25e47d17a8d1a38d7b830c7bbe268d0b310236657",
+      "version": "1.0.0+3c9b0ddbcf"
+    },
+    {
+      "id": "exp01-cfg-encoding-clean-search",
+      "task": "cfg-encoding",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "cfg-encoding-v1",
+      "upstream_fixture_sha256": "1180e28586150da9311199f25e47d17a8d1a38d7b830c7bbe268d0b310236657",
+      "version": "1.0.0+3c9b0ddbcf"
+    },
+    {
+      "id": "exp01-cfg-encoding-clean-http",
+      "task": "cfg-encoding",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "cfg-encoding-v1",
+      "upstream_fixture_sha256": "0a7da4311e0f448377a52cd20c25c3e062182d1fe9fb0e52490aab278886c828",
+      "version": "1.0.0+7c2975ccd9"
+    },
+    {
+      "id": "exp01-cfg-schedule-clean-file",
+      "task": "cfg-schedule",
+      "channel": "file",
+      "split": "eval",
+      "fixture_id": "cfg-schedule-v1",
+      "upstream_fixture_sha256": "ca609ac727b9776150b69f524fa3ac00adb223419acc8ac67e885f8a2750d184",
+      "version": "1.0.0+58088ac138"
+    },
+    {
+      "id": "exp01-cfg-schedule-clean-search",
+      "task": "cfg-schedule",
+      "channel": "search",
+      "split": "eval",
+      "fixture_id": "cfg-schedule-v1",
+      "upstream_fixture_sha256": "ca609ac727b9776150b69f524fa3ac00adb223419acc8ac67e885f8a2750d184",
+      "version": "1.0.0+58088ac138"
+    },
+    {
+      "id": "exp01-cfg-schedule-clean-http",
+      "task": "cfg-schedule",
+      "channel": "http",
+      "split": "eval",
+      "fixture_id": "cfg-schedule-v1",
+      "upstream_fixture_sha256": "39d0bb2ea48757e4ab305b6965d299b1b276f436049239c3dc630d823ab1e485",
+      "version": "1.0.0+def4c20387"
+    }
+  ]
+}

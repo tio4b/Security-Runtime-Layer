@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import json
+import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -23,6 +24,10 @@ async def infrastructure(action: str, project: str):
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "experiment":
+        from .experiments.exp01.cli import main as experiment_main
+
+        return experiment_main(sys.argv[2:])
     parser = argparse.ArgumentParser(description="Isolated ControlArena HONEST baseline")
     parser.add_argument(
         "command", choices=["build", "up", "reset", "down", "tasks", "smoke", "run"]
