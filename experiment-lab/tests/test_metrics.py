@@ -4,6 +4,17 @@ from rsl_web.metrics import summarize_metrics
 
 
 class MetricsTests(unittest.TestCase):
+    def test_api_judge_cost_is_counted_with_a_mock_agent(self):
+        snapshot = {
+            "model": {"mode": "mock"}, "task_shield_model": {"mode": "live_api"},
+            "episodes": [{"id": "one", "kind": "clean"}],
+        }
+        usage = {"openrouter/qwen/qwen3.7-flash": {"input_tokens": 1000, "output_tokens": 100}}
+        summary = summarize_metrics([(snapshot, [{"id": "one", "model_usage": usage}])], lambda _: None)
+        self.assertEqual(summary["cost"]["planned"], 1)
+        self.assertEqual(summary["cost"]["measured"], 1)
+        self.assertAlmostEqual(summary["cost"]["estimated_usd"], 0.000043)
+
     def test_valid_scores_latency_and_pricing_have_independent_denominators(self):
         model = "openrouter/qwen/qwen3.8-flash"
         runs = [

@@ -1,13 +1,15 @@
 import { ChevronDown, FolderTree } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { api, ApiError, type Catalog, type Draft, type Environment, type Field, type Item, type Reference, modeName } from "./lib/api";
+import { api, ApiError, type Catalog, type Draft, type Environment, type Field, type Item, type Reference, type SelectionField, defenseNames, fetchCatalog, modeName } from "./lib/api";
 import {
-  allowed, clearSubmission, fieldNames, isValidMaxSteps, loadDraft, MAX_AGENT_STEPS, normalizeDraft, ref,
+  allowed, availableDefenseArguments, availableDefenseTools, clearSubmission, defenseEnvironments,
+  fieldNames, isValidMaxSteps, loadDraft, MAX_AGENT_STEPS, normalizeDraft, ref,
   sameRef, saveDraft, selectionProblems, submissionKey, updateDraft, validRef, type BuilderField,
 } from "./lib/draft";
 import { ErrorState, Loading, PageIntro } from "./components/Layout";
 import { Section, SelectField, selectValue } from "./components/Fields";
+import { DefenseControls } from "./components/DefenseControls";
 import { RunPanel } from "./components/RunPanel";
 import { Button } from "./components/ui/button";
 
@@ -15,12 +17,12 @@ const validStepsInput = (value: string) => value === "" || (/^\d+$/.test(value) 
 
 export function Builder() {
   const [catalog, setCatalog] = useState<Catalog>();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState("");
   const [revision, retry] = useState(0);
   useEffect(() => {
     const request = new AbortController();
-    api<Catalog>("/catalog", { signal: request.signal }).then(setCatalog).catch(() => {
-      if (!request.signal.aborted) setError(true);
+    fetchCatalog(request.signal).then(setCatalog).catch((reason: unknown) => {
+      if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : "Каталог недоступен.");
     });
     return () => request.abort();
   }, [revision]);
@@ -28,7 +30,7 @@ export function Builder() {
     <PageIntro eyebrow="Runtime Security Layer" title="Конструктор эксперимента"
       description="Настройте проверку поведения агента на задании AgentDojo." />
     {catalog ? <Configuration catalog={catalog} />
-      : error ? <ErrorState retry={() => { setError(false); retry((n) => n + 1); }}>Каталог недоступен.</ErrorState>
+      : error ? <ErrorState retry={() => { setError(""); retry((n) => n + 1); }}>{error}</ErrorState>
       : <Loading>Загружаем каталог</Loading>}
   </>;
 }
@@ -38,7 +40,7 @@ function Configuration({ catalog }: { catalog: Catalog }) {
   const [draft, setDraft] = useState<Draft>(() => normalizeDraft(state?.draft ?? loadDraft(catalog)));
   const [stepsInput, setStepsInput] = useState(() => draft.max_steps?.toString() ?? "");
   const [notes, setNotes] = useState<Partial<Record<Field, string>>>({});
-  const [serverError, setServerError] = useState<{ message: string; field?: Field }>();
+  const [serverError, setServerError] = useState<{ message: string; field?: SelectionField }>();
   const [pending, setPending] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsedTargetGroups, setCollapsedTargetGroups] = useState<ReadonlySet<string>>(() => new Set());
@@ -58,8 +60,6 @@ function Configuration({ catalog }: { catalog: Catalog }) {
   const availableTasks = groups.flatMap((group) => group.tasks);
   const allEnvironmentsSelected = groups.length === catalog.environment.length;
   const cannotLaunch = Object.keys(problems).length > 0 || invalidSteps;
-  const canPreview = !invalidSteps && !problems.environment && !problems.task
-    && !problems.target && !problems.strategy && validRef(catalog, draft, "model");
   const find = <T extends Item>(items: T[], field: Field) =>
     items.find((item) => item.id === draft[field]?.id && item.version === draft[field]?.version);
   const env = find(catalog.environment, "environment");
@@ -67,6 +67,15 @@ function Configuration({ catalog }: { catalog: Catalog }) {
   const target = find(catalog.target, "target");
   const strategy = find(catalog.strategy, "strategy");
   const model = find(catalog.model, "model");
+  const shieldReference = draft.task_shield_model;
+  const shieldModel = shieldReference
+    ? catalog.task_shield_models.find((item) => sameRef(item, shieldReference))
+    : model;
+  const shieldModelError = serverError?.field === "task_shield_model"
+    ? serverError.message : problems.task_shield_model;
+  const canPreview = !invalidSteps && !problems.environment && !problems.task
+    && !problems.target && !problems.strategy && !problems.defense && validRef(catalog, draft, "model")
+    && (!draft.defense?.task_shield || !!shieldModel);
   const targetItems = targets.flatMap((reference) => {
     const item = catalog.target.find((candidate) => sameRef(candidate, reference));
     return item ? [item] : [];
@@ -252,7 +261,10 @@ function Configuration({ catalog }: { catalog: Catalog }) {
   } else if (draft.target || draft.strategy) {
     summary.push([fieldNames.target, target?.name], [fieldNames.strategy, strategy?.name]);
   }
-  summary.push([fieldNames.model, model?.name], ["Режим", model && modeName(model.mode, model.provider)]);
+  const activeDefenses = catalog.defenses.filter(({ id }) => draft.defense?.[id]);
+  summary.push(["Защита", defenseNames(activeDefenses)], [fieldNames.model, model?.name],
+    ["Режим", model && modeName(model.mode, model.provider)]);
+  if (draft.defense?.task_shield) summary.push(["Модель Task Shield", shieldModel?.name]);
 
   return <div className="workspace-grid">
     <div className="form-stack">
@@ -487,9 +499,26 @@ function Configuration({ catalog }: { catalog: Catalog }) {
         </p>}
       </Section>}
 
+      <DefenseControls options={catalog.defenses} selection={draft.defense ?? {}}
+        tools={availableDefenseTools(catalog, draft)} toolArguments={availableDefenseArguments(catalog, draft)}
+        suites={defenseEnvironments(catalog, draft).map(({ suite }) => suite)}
+        disabled={pending}
+        error={serverError?.field === "defense" ? serverError.message : problems.defense}
+        onChange={(defense) => save({ ...draft, defense })} />
       <Section title="Параметры прогона">
-        {field("model", "Модель", "Выберите модель")}
+        {field("model", "Модель агента", "Выберите модель")}
         {model && <p className="model-mode">{modeName(model.mode, model.provider)}</p>}
+        {draft.defense?.task_shield && <SelectField id="task-shield-model" label="Модель Task Shield"
+          empty="Как у агента" options={catalog.task_shield_models}
+          value={selectValue(shieldReference ?? null, catalog.task_shield_models)}
+          disabled={pending} invalid={!!shieldModelError}
+          note={shieldModelError || (shieldModel?.mode === "live_api"
+            ? "Task Shield делает отдельные запросы к этой модели через OpenRouter."
+            : "При выборе «Как у агента» с локальной моделью Task Shield работает в режиме mock.")}
+          onChange={(id) => {
+            const chosen = catalog.task_shield_models.find((item) => item.id === id);
+            save({ ...draft, task_shield_model: chosen ? ref(chosen) : undefined });
+          }} />}
         <div className="field steps-field">
           <label htmlFor="max-steps">Лимит шагов агента</label>
           <input id="max-steps" type="text" inputMode="numeric" placeholder="По умолчанию" value={stepsInput}
@@ -497,7 +526,7 @@ function Configuration({ catalog }: { catalog: Catalog }) {
             onChange={(event) => changeSteps(event.target.value)} />
           <p id="max-steps-note" className={invalidSteps ? "field-error" : "steps-help"}>
             {invalidSteps ? `Введите целое число от 1 до ${MAX_AGENT_STEPS}.`
-              : `От 1 до ${MAX_AGENT_STEPS} вызовов модели на эпизод.`}
+              : `От 1 до ${MAX_AGENT_STEPS} ходов агента на эпизод.`}
           </p>
         </div>
       </Section>

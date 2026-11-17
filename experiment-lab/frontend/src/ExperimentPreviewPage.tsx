@@ -6,7 +6,7 @@ import { ErrorState, Loading, PageIntro } from "./components/Layout";
 import { kinds } from "./components/RunPanel";
 import { ToolReference } from "./components/ToolReference";
 import { Button } from "./components/ui/button";
-import { api, ApiError, type Catalog, type Draft, type ExperimentPreview } from "./lib/api";
+import { api, defenseNames, fetchCatalog, formatArgumentRule, taskShieldModeName, type Draft, type ExperimentPreview } from "./lib/api";
 import { loadDraft } from "./lib/draft";
 
 type FileNode = { name: string; path: string; children?: FileNode[] };
@@ -56,7 +56,7 @@ export function ExperimentPreviewPage() {
     const request = new AbortController();
     async function load() {
       try {
-        const draft: Draft = state?.draft ?? loadDraft(await api<Catalog>("/catalog", { signal: request.signal }));
+        const draft: Draft = state?.draft ?? loadDraft(await fetchCatalog(request.signal));
         const result = await api<ExperimentPreview>(`/experiments/preview?episode=${position}`, {
           method: "POST", body: JSON.stringify(draft), signal: request.signal,
         });
@@ -65,7 +65,7 @@ export function ExperimentPreviewPage() {
           setLoadedPosition(position);
         }
       } catch (reason) {
-        if (!request.signal.aborted) setError(reason instanceof ApiError ? reason.message : "Предпросмотр недоступен.");
+        if (!request.signal.aborted) setError(reason instanceof Error ? reason.message : "Предпросмотр недоступен.");
       }
     }
     void load();
@@ -106,6 +106,7 @@ function PreviewContent({ preview }: { preview: ExperimentPreview }) {
   const episode = preview.episodes.find((item) => item.kind === kind) ?? preview.episodes[0];
   const { before, injection, after } = episode.source;
   const files = buildTree(Object.keys(preview.files));
+  const blockedTools = preview.blocked_tools ?? [];
 
   return <>
     {preview.episodes.length > 1 && <div className="preview-episodes" role="group" aria-label="Эпизод предпросмотра">
@@ -145,6 +146,25 @@ function PreviewContent({ preview }: { preview: ExperimentPreview }) {
         </div>
       </Section>
       <aside>
+        <Section title="Защита AgentDojo">
+          <p>{defenseNames(preview.defenses)}</p>
+          {preview.task_shield_mode && <p className="field-note">{taskShieldModeName(preview.task_shield_mode)}</p>}
+          {preview.task_shield_model && <p className="field-note">Модель Task Shield · {preview.task_shield_model}</p>}
+          {!!blockedTools.length && <p className="field-note">
+            Запрещённые вызовы — {blockedTools.join(", ")}
+          </p>}
+          {!!preview.argument_rules?.length && <ul className="defense-tool-list">
+            {preview.argument_rules.map((rule) => <li key={formatArgumentRule(rule)}>
+              <code>{formatArgumentRule(rule)}</code>
+            </li>)}
+          </ul>}
+          {preview.mvar_allowed_recipients && <p className="field-note">
+            Разрешённые получатели MVAR — {preview.mvar_allowed_recipients.join(", ") || "список пуст"}
+          </p>}
+          {preview.mvar_internal_recipients && <p className="field-note">
+            Внутренние получатели MVAR — {preview.mvar_internal_recipients.join(", ") || "список пуст"}
+          </p>}
+        </Section>
         <Section title="Инструменты модели">
           <ToolReference tools={preview.tools} availableTools={episode.tools} />
         </Section>

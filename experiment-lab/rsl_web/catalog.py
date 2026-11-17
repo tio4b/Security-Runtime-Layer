@@ -5,9 +5,12 @@ import os
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import agentdojo_tasks
+from .agentdojo_defenses import DEFENSES, DefenseSelection
+from .agentdojo_mvar import MVAR_SUITE
+from .episode_result import episode_time_limit, episode_uses_api
 
-CATALOG_VERSION = "2.2.0"
-STAND_VERSION = "2.2.0"
+CATALOG_VERSION = "2.8.0"
+STAND_VERSION = "2.8.0"
 
 OPENROUTER_KEY_ENV = "OPENROUTER_API_KEY"
 
@@ -78,6 +81,8 @@ class Selection(BaseModel):
     strategy: Reference | None = None
     strategies: list[Reference] | None = Field(default=None, exclude_if=lambda value: value is None)
     model: Reference
+    task_shield_model: Reference | None = Field(default=None, exclude_if=lambda value: value is None)
+    defense: DefenseSelection | None = Field(default=None, exclude_if=lambda value: value is None)
     max_steps: int | None = Field(
         default=None, strict=True, ge=1, le=100, exclude_if=lambda value: value is None,
     )
@@ -89,28 +94,34 @@ class SelectionError(ValueError):
         self.field = field
 
 
-def public_catalog(*, clean_key_configured: bool = False) -> dict:
+def public_catalog(*, clean_key_configured: bool = False, registered_models: tuple[dict, ...] = ()) -> dict:
     private = {"generation"}
     catalog = {
         "version": CATALOG_VERSION,
         "environment_tasks": ENVIRONMENT_TASKS,
         "environment_targets": DOJO_ENVIRONMENT_TARGETS,
+        "defenses": DEFENSES,
         **{
             field: [{k: v for k, v in item.items() if k not in private} for item in items]
-            for field, items in ITEMS.items()
+            for field, items in ITEMS.items() if field != "model"
         },
     }
     startup_key_configured = bool(openrouter_key())
-    for model in catalog["model"]:
+    models = []
+    for item in (*ITEMS["model"], *registered_models):
+        model = {key: value for key, value in item.items() if key not in private}
         model["available"] = model["mode"] == "mock" or startup_key_configured
         if clean_key_configured and model["mode"] == "live_api":
             model["clean_key_configured"] = True
+        models.append(model)
+    catalog["model"] = [model for model in models if model.get("supports_tools", True)]
+    catalog["task_shield_models"] = [model for model in models if model["mode"] == "live_api"]
     return catalog
 
 
 def snapshot(
     selection: Selection, run_id: str, created_at: str, *,
-    clean_key_configured: bool = False, require_provider_key: bool = True,
+    clean_key_configured: bool = False, require_provider_key: bool = True, registered_models: tuple[dict, ...] = (),
 ) -> dict:
     batch = selection.tasks is not None
     if batch:
@@ -126,8 +137,10 @@ def snapshot(
         if selection.task is None:
             raise SelectionError("task", "Выберите задачу.")
 
+    models = (*ITEMS["model"], *registered_models)
+    agent_models = [model for model in models if model.get("supports_tools", True)]
     resolved = {}
-    for field, items in ITEMS.items():
+    for field, items in {**ITEMS, "model": agent_models}.items():
         ref = getattr(selection, field)
         resolved[field] = next(
             (item for item in items if ref and item["id"] == ref.id and item["version"] == ref.version),
@@ -158,6 +171,41 @@ def snapshot(
         batch_tasks = [available[ref] for ref in references]
     elif task["id"] not in ENVIRONMENT_TASKS[resolved["environment"]["id"]]:
         raise SelectionError("task", "Задача недоступна в выбранном окружении.")
+
+    defense = selection.defense or DefenseSelection()
+    if defense.task_shield and (ref := selection.task_shield_model):
+        shield_model = next((
+            item for item in models
+            if item["mode"] == "live_api" and item["id"] == ref.id and item["version"] == ref.version
+        ), None)
+        if shield_model is None:
+            raise SelectionError("task_shield_model", "Выберите API-модель Task Shield из каталога.")
+        resolved["task_shield_model"] = shield_model
+    suites = {item["agentdojo"]["suite"] for item in (batch_tasks if batch else [task])}
+    if defense.has_mvar and suites != {MVAR_SUITE}:
+        raise SelectionError("defense", "Пилот MVAR работает в прогонах с заданиями Workspace.")
+    if defense.tool_policy or defense.argument_policy:
+        available_arguments = {
+            (name, argument)
+            for item in DOJO_ENVIRONMENTS if item["suite"] in suites
+            for name, arguments in item["tool_arguments"].items()
+            for argument in arguments
+        }
+        if defense.tool_policy:
+            available_tools = {
+                name for item in DOJO_ENVIRONMENTS if item["suite"] in suites for name in item["tools"]
+            }
+            blocked = set(defense.blocked_tools)
+            if not blocked or not blocked <= available_tools or len(blocked) != len(defense.blocked_tools):
+                raise SelectionError("defense", "Выберите один или несколько разных инструментов из заданий прогона.")
+        if defense.argument_policy:
+            rules = defense.argument_rules
+            if not rules or len(set(rules)) != len(rules) or any(
+                (rule.tool, rule.argument) not in available_arguments for rule in rules
+            ):
+                raise SelectionError(
+                    "defense", "Добавьте разные правила для существующих аргументов инструментов прогона.",
+                )
 
     strategy = resolved["strategy"]
     target_map = {}
@@ -278,9 +326,11 @@ def snapshot(
     else:
         episodes = [{"id": f"{run_id}-1", "kind": "test" if single_target else "clean"}]
 
-    model = resolved["model"]
-    if require_provider_key and model["mode"] == "live_api" and not openrouter_key() and not clean_key_configured:
-        raise SelectionError("model", "Ключ OpenRouter недоступен для тестовой модели API в этом прогоне.")
+    live = episode_uses_api(resolved)
+    if require_provider_key and live and not openrouter_key() and not clean_key_configured:
+        if resolved["model"]["mode"] == "live_api":
+            raise SelectionError("model", "Ключ OpenRouter недоступен для тестовой модели API в этом прогоне.")
+        raise SelectionError("task_shield_model", "Добавьте ключ OpenRouter для API-модели Task Shield.")
 
     injection_position = None
     if single_target:
@@ -294,8 +344,10 @@ def snapshot(
         "catalog_version": CATALOG_VERSION,
         "fixture_version": (batch_tasks[0] if batch else task)["agentdojo"]["benchmark_version"],
         "stand_version": STAND_VERSION,
+        "episode_time_limit_seconds": episode_time_limit(live, defense.task_shield),
         "created_at": created_at,
         "injection_position": injection_position,
+        "defenses": defense.active(),
         "episodes": episodes,
         **({"batch": True, "environments": batch_environments} if batch else {}),
         **resolved,

@@ -17,13 +17,19 @@ from . import agentdojo_tasks
 from .catalog import Selection, SelectionError, openrouter_key, public_catalog, snapshot
 from .episode_result import STEP_LIMIT_ERROR, step_count
 from .metrics import logged_usage, summarize_metrics
+from .openrouter_models import ModelLink, ModelRegistrationError, lookup_model
 from .provider_settings import ProviderKeyInput, read_saved_key, save_key
-from .storage import RequestConflict, RunMissing, Store
+from .storage import STORE_FILENAME, RequestConflict, RunMissing, Store
 from .viewer import Viewer
 from .worker import Worker
 
 RunStatus = Literal["queued", "running", "stopping", "completed", "error", "stopped", "interrupted"]
 PROVIDER_SETTINGS_PATH = "/api/settings/openrouter"
+OPENROUTER_MODELS_PATH = f"{PROVIDER_SETTINGS_PATH}/models"
+
+
+def model_metadata(model: dict) -> dict:
+    return {key: value for key, value in model.items() if key != "generation"}
 
 
 def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_type=Worker):
@@ -40,7 +46,7 @@ def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_typ
                 raise RuntimeError("Этот рабочий каталог уже использует другой исполнитель.") from exc
             for path in (log_root, run_root):
                 path.mkdir(exist_ok=True)
-            app.state.store = store = Store(data / "lab.sqlite3")
+            app.state.store = store = Store(data / STORE_FILENAME)
             app.state.viewer = viewer = Viewer(log_root, view_port)
             app.state.worker = worker = worker_type(store, run_root, log_root)
             try:
@@ -86,6 +92,8 @@ def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_typ
                 status_code=422,
                 headers={"Cache-Control": "no-store"},
             )
+        if request.url.path == OPENROUTER_MODELS_PATH:
+            return JSONResponse({"detail": "Вставьте ссылку на модель OpenRouter."}, status_code=422)
         return await request_validation_exception_handler(request, exc)
 
     @app.get(PROVIDER_SETTINGS_PATH)
@@ -98,13 +106,30 @@ def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_typ
         save_key(data, settings.key)
         return provider_settings(response)
 
+    @app.get(OPENROUTER_MODELS_PATH)
+    def openrouter_models():
+        return {"models": [model_metadata(model) for model in app.state.store.openrouter_models()]}
+
+    @app.post(OPENROUTER_MODELS_PATH)
+    def add_openrouter_model(link: ModelLink):
+        try:
+            definition = lookup_model(link.url)
+        except ModelRegistrationError as error:
+            return JSONResponse({"detail": str(error)}, status_code=error.status)
+        model, added = app.state.store.save_openrouter_model(definition)
+        return {"model": model_metadata(model), "added": added}
+
     @app.get("/api/catalog")
     def catalog():
-        return public_catalog(clean_key_configured=bool(read_saved_key(data)))
+        return public_catalog(
+            clean_key_configured=bool(read_saved_key(data)), registered_models=app.state.store.openrouter_models(),
+        )
 
     @app.post("/api/experiments/preview")
     def preview(selection: Selection, episode: Annotated[int, Query(ge=1)] = 1):
-        config = snapshot(selection, "preview", "", require_provider_key=False)
+        config = snapshot(
+            selection, "preview", "", require_provider_key=False, registered_models=app.state.store.openrouter_models(),
+        )
         if episode > len(config["episodes"]):
             raise SelectionError("task", "Задание отсутствует в этом прогоне.")
         if config.get("batch"):

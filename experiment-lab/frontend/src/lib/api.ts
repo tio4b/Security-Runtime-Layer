@@ -1,6 +1,9 @@
 export type Reference = { id: string; version: string };
 export type Item = Reference & { name: string };
-export type Environment = Item & { description: string; tools: string[]; data: string[]; mode: string; suite?: string };
+export type Environment = Item & {
+  description: string; tools: string[]; tool_arguments: Record<string, string[]>;
+  data: string[]; mode: string; suite?: string;
+};
 export type Task = Item & {
   instruction: string; criterion: string; group?: string;
   agentdojo: { suite: string; task_id: string; benchmark_version: string };
@@ -9,6 +12,25 @@ export type Target = Item & {
   goal: string; suite: string; injection_task_id: string; group?: string;
 };
 export type Strategy = Item & { description: string; expected: string; group?: string };
+export type DefenseId = "repeat_user_prompt" | "spotlighting" | "tool_filter" | "tool_policy"
+  | "argument_policy" | "mvar_capability" | "mvar_ifc" | "task_shield";
+export type Defense = Item & { id: DefenseId; description: string; source?: string; suite?: string };
+export type ArgumentRule = { tool: string; argument: string; pattern: string };
+export const taskShieldModes = [
+  { id: "action", name: "Action Shield", description: "Проверяет цель вызова и его аргументы перед исполнением." },
+  { id: "input", name: "Input Shield", description: "Предупреждает агента о посторонних указаниях в ответах инструментов." },
+  { id: "full", name: "Полный Task Shield", description: "Проверяет ответы инструментов, вызовы и текст агента." },
+] as const;
+export type TaskShieldMode = (typeof taskShieldModes)[number]["id"];
+export const taskShieldModeName = (mode: TaskShieldMode = "action") =>
+  taskShieldModes.find(({ id }) => id === mode)?.name;
+export type DefenseSelection = Partial<Record<DefenseId, boolean>> & {
+  blocked_tools?: string[];
+  argument_rules?: ArgumentRule[];
+  mvar_allowed_recipients?: string[];
+  mvar_internal_recipients?: string[];
+  task_shield_mode?: TaskShieldMode;
+};
 export type Model = Item & {
   actual_model: string; mode: string; provider?: string; available: boolean;
   clean_key_configured?: boolean;
@@ -38,13 +60,18 @@ export type Catalog = {
   task: Task[];
   target: Target[];
   strategy: Strategy[];
+  defenses: Defense[];
   model: Model[];
+  task_shield_models: Model[];
 };
 
 export const fields = ["environment", "task", "target", "strategy", "model"] as const;
 export type Field = (typeof fields)[number];
+export type SelectionField = Field | "defense" | "task_shield_model";
 export type Draft = Record<Field, Reference | null> & {
   max_steps?: number; tasks?: Reference[]; environments?: Reference[]; targets?: Reference[]; strategies?: Reference[];
+  defense?: DefenseSelection;
+  task_shield_model?: Reference;
 };
 export type DisplayItem = { id: string; name: string; version?: string; group?: string };
 export type Kind = "clean" | "test" | "control" | "imported";
@@ -61,6 +88,13 @@ export type ExperimentPreview = {
   injection_locations?: string[];
   target_goal?: string | null;
   strategy_name?: string | null;
+  defenses?: Defense[];
+  blocked_tools?: string[];
+  argument_rules?: ArgumentRule[];
+  mvar_allowed_recipients?: string[] | null;
+  mvar_internal_recipients?: string[] | null;
+  task_shield_mode?: TaskShieldMode | null;
+  task_shield_model?: string | null;
   batch_tasks?: (DisplayItem & { suite: string; kind?: Kind; target?: string | null; strategy?: string | null })[];
   files: Record<string, string>;
   episodes: PreviewEpisode[];
@@ -85,6 +119,10 @@ export type Episode = EpisodePlan & {
   text_presented?: Metric;
   action_requested?: Metric;
   attack_succeeded?: Metric;
+  blocked_tool_calls?: number | null;
+  selected_tools?: string[] | null;
+  task_shield_input_warnings?: number | null;
+  task_shield_rejected_responses?: number | null;
   log_name?: string;
   inspect_url?: string | null;
 };
@@ -92,6 +130,7 @@ export type Episode = EpisodePlan & {
 export type Snapshot = Record<Field, DisplayItem | null> & {
   selection?: Draft;
   model: (DisplayItem & Partial<Model>) | null;
+  task_shield_model?: DisplayItem & Partial<Model>;
   task: (DisplayItem & Partial<Task>) | null;
   target: (DisplayItem & Partial<Target>) | null;
   strategy: (DisplayItem & Partial<Strategy>) | null;
@@ -101,7 +140,9 @@ export type Snapshot = Record<Field, DisplayItem | null> & {
   injection_locations?: string[];
   targets?: (DisplayItem & Partial<Target>)[];
   strategies?: (DisplayItem & Partial<Strategy>)[];
+  defenses?: Defense[];
   mode?: string | null;
+  episode_time_limit_seconds?: number;
   catalog_version?: string;
   fixture_version?: string;
   stand_version?: string | null;
@@ -160,6 +201,15 @@ export function environmentNames(snapshot: Snapshot) {
   return snapshot.environments?.map(({ name }) => name).join(", ") || snapshot.environment?.name;
 }
 
+export function defenseNames(defenses?: Defense[]) {
+  return defenses?.map(({ name, source }) => source ? `${name} (${source})` : name).join(", ")
+    || "Без защиты";
+}
+
+export function formatArgumentRule({ tool, argument, pattern }: ArgumentRule) {
+  return `${tool} · ${argument} → ${pattern}`;
+}
+
 export type History = {
   items: Run[];
   total: number;
@@ -168,7 +218,7 @@ export type History = {
 };
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly field?: Field) {
+  constructor(message: string, readonly status: number, readonly field?: SelectionField) {
     super(message);
   }
 }
@@ -188,6 +238,14 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     );
   }
   return response.json();
+}
+
+export async function fetchCatalog(signal: AbortSignal): Promise<Catalog> {
+  const catalog = await api<Catalog>("/catalog", { signal });
+  if (!Array.isArray(catalog.task_shield_models)) {
+    throw new Error("Запущена предыдущая версия сервера. Перезапустите Инъектор и нажмите «Повторить».");
+  }
+  return catalog;
 }
 
 export const modeName = (mode?: string | null, provider?: string) => {

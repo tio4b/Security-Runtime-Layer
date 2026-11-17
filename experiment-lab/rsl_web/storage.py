@@ -3,15 +3,16 @@
 import json
 import logging
 import sqlite3
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from .catalog import Selection, snapshot
+from .catalog import ITEMS, Selection, snapshot
 from .provider_settings import read_saved_key
 
 ACTIVE = ("queued", "running", "stopping")
+STORE_FILENAME = "lab.sqlite3"
 logger = logging.getLogger("rsl_web")
 
 
@@ -29,6 +30,18 @@ class RunMissing(LookupError):
 
 class RequestConflict(ValueError):
     pass
+
+
+def _openrouter_models(db: sqlite3.Connection) -> tuple[dict, ...]:
+    rows = db.execute("SELECT definition FROM openrouter_models ORDER BY rowid")
+    return tuple(json.loads(row[0]) for row in rows)
+
+
+def read_openrouter_models(path: Path) -> tuple[dict, ...]:
+    if not path.is_file():
+        return ()
+    with closing(sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=8)) as db:
+        return _openrouter_models(db)
 
 
 class Store:
@@ -53,6 +66,9 @@ class Store:
                     time TEXT NOT NULL, stage TEXT NOT NULL, episode INTEGER, message TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS events_run ON events(run_id, seq);
+                CREATE TABLE IF NOT EXISTS openrouter_models (
+                    actual_model TEXT PRIMARY KEY, definition TEXT NOT NULL
+                );
             """)
 
     @contextmanager
@@ -97,7 +113,11 @@ class Store:
                     raise RequestConflict("Этот ключ запуска уже использован для другой конфигурации.")
                 return existing["id"]
             run_id, timestamp = uuid4().hex, now()
-            config = snapshot(selection, run_id, timestamp, clean_key_configured=bool(read_saved_key(self.path.parent)))
+            config = snapshot(
+                selection, run_id, timestamp,
+                clean_key_configured=bool(read_saved_key(self.path.parent)),
+                registered_models=_openrouter_models(db),
+            )
             db.execute(
                 """INSERT INTO runs(id,request_key,request_body,snapshot,created_at,status,stage)
                    VALUES (?,?,?,?,?,'queued','queue')""",
@@ -105,6 +125,28 @@ class Store:
             )
             self.event(db, run_id, "queue", "Конфигурация сохранена. Прогон поставлен в очередь.")
             return run_id
+
+    def openrouter_models(self) -> tuple[dict, ...]:
+        with self.connection() as db:
+            return _openrouter_models(db)
+
+    def save_openrouter_model(self, model: dict) -> tuple[dict, bool]:
+        actual = model["actual_model"]
+        for item in ITEMS["model"]:
+            if item["actual_model"] == actual:
+                return item, False
+        with self.connection(write=True) as db:
+            added = db.execute(
+                "INSERT INTO openrouter_models(actual_model, definition) VALUES (?, ?) "
+                "ON CONFLICT(actual_model) DO NOTHING",
+                (actual, encode(model)),
+            ).rowcount == 1
+            if added:
+                return model, True
+            existing = db.execute(
+                "SELECT definition FROM openrouter_models WHERE actual_model=?", (actual,),
+            ).fetchone()
+            return json.loads(existing[0]), False
 
     def _detail(self, db, row):
         run = dict(row)

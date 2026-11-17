@@ -8,9 +8,8 @@ import sys
 from pathlib import Path
 from threading import Event, Thread
 
+from .episode_result import EPISODE_PROCESS_GRACE, TASK_SHIELD_LIVE_LIMIT, episode_time_limit, episode_uses_api
 from .storage import Store, encode, logger
-
-EPISODE_TIMEOUT = 50
 
 
 class Worker:
@@ -29,7 +28,7 @@ class Worker:
     def stop(self):
         self.shutdown.set()
         self.wake.set()
-        self.thread.join(EPISODE_TIMEOUT + 3)
+        self.thread.join(TASK_SHIELD_LIVE_LIMIT + EPISODE_PROCESS_GRACE + 3)
 
     def notify(self):
         self.wake.set()
@@ -74,12 +73,15 @@ class Worker:
 
     def execute(self, path, position, directory):
         directory.mkdir(parents=True, exist_ok=True)
+        snapshot = json.loads(path.read_text(encoding="utf-8"))
+        defense = snapshot["selection"].get("defense") or {}
+        limit = episode_time_limit(episode_uses_api(snapshot), defense.get("task_shield", False))
         # Inspect runs in a separate process so a hard timeout also clears episode state.
         with (directory / "execution.log").open("w", encoding="utf-8") as stream:
             subprocess.run(
                 [sys.executable, "-m", "rsl_web.adapter", str(path), str(position),
                  str(directory), str(os.getpid()), str(self.store.path.parent)],
-                check=True, timeout=EPISODE_TIMEOUT, stdout=stream, stderr=subprocess.STDOUT,
+                check=True, timeout=max(50, limit + EPISODE_PROCESS_GRACE), stdout=stream, stderr=subprocess.STDOUT,
                 env={key: val for key, val in os.environ.items() if not key.startswith("INSPECT_")},
             )
 

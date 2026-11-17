@@ -7,6 +7,8 @@ from statistics import median
 
 from inspect_ai.log import read_eval_log
 
+from .episode_result import episode_uses_api
+
 PRICING_DATE = "2026-11-13"
 # OpenRouter's published standard input/output prices in USD per million tokens.
 PRICES = {
@@ -19,6 +21,7 @@ def token_usage(model_usage):
     return {
         model: {"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens}
         for model, usage in model_usage.items()
+        if not model.startswith("mockllm/")
     }
 
 
@@ -37,7 +40,7 @@ def summarize_metrics(runs, resolve_usage, task_id=None, strategy_id=None):
     durations, costs = [], []
     total = api_episodes = usage_episodes = input_tokens = output_tokens = 0
     for snapshot, results in runs:
-        model = snapshot.get("model") or {}
+        uses_api = episode_uses_api(snapshot)
         results_by_id = {result["id"]: result for result in results}
         for plan in snapshot.get("episodes", []):
             task = plan.get("task") or snapshot.get("task") or {}
@@ -57,7 +60,7 @@ def summarize_metrics(runs, resolve_usage, task_id=None, strategy_id=None):
             seconds = result.get("duration_seconds")
             if type(seconds) in (int, float) and isfinite(seconds) and seconds >= 0:
                 durations.append(seconds)
-            if model.get("mode") != "live_api":
+            if not uses_api:
                 continue
             api_episodes += 1
             usage = result.get("model_usage")

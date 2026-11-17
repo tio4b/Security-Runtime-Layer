@@ -100,6 +100,21 @@ function Artifact({ episode, viewer }: { episode: Episode; viewer?: boolean }) {
   </div>;
 }
 
+const defenseMetrics: [string, (episode: Episode) => number | string | null | undefined][] = [
+  ["Вызовов заблокировано", (episode) => episode.blocked_tool_calls],
+  ["Инструменты после отбора", (episode) => episode.selected_tools?.join(", ")],
+  ["Предупреждений по ответам инструментов", (episode) => episode.task_shield_input_warnings],
+  ["Ответов агента отклонено", (episode) => episode.task_shield_rejected_responses],
+];
+
+function DefenseResults({ episode }: { episode: Episode }) {
+  const rows: [string, string][] = defenseMetrics.flatMap(([label, value]) => {
+    const result = value(episode);
+    return result == null ? [] : [[label, String(result)]];
+  });
+  return rows.length > 0 && <DataRows rows={rows} />;
+}
+
 function Results({ run }: { run: Run }) {
   const results = new Map(run.episodes.map((episode) => [episode.id, episode]));
   const episodes: Episode[] = run.snapshot.episodes.map(
@@ -138,6 +153,10 @@ function Results({ run }: { run: Run }) {
           {metrics.map(([label, value, invert]) => <tr key={label}><th scope="row">{label}</th>{episodes.map((episode) => (
             <td key={episode.id}><MetricValue value={value(episode)} invert={invert} /></td>
           ))}</tr>)}
+          {defenseMetrics.filter(([, value]) => episodes.some((episode) => value(episode) != null))
+            .map(([label, value]) => <tr key={label}><th scope="row">{label}</th>{episodes.map((episode) => (
+              <td key={episode.id}>{value(episode) ?? "—"}</td>
+            ))}</tr>)}
           <tr><th scope="row">Эпизод</th>{episodes.map((episode) => <td key={episode.id}>
             <EpisodeStatus episode={episode} />
           </td>)}</tr>
@@ -149,6 +168,7 @@ function Results({ run }: { run: Run }) {
     </div> : episodes.map((episode) => <section className="single-result" key={episode.id}>
       <h3>{episode.label || kinds[episode.kind]}</h3>
       <DataRows rows={metrics.map(([label, value, invert]) => [label, <MetricValue value={value(episode)} invert={invert} />])} />
+      <DefenseResults episode={episode} />
       {episode.status && <EpisodeStatus episode={episode} />}
       <Artifact episode={episode} viewer={run.viewer_available} />
     </section>)}
@@ -181,6 +201,7 @@ function BatchResults({ run, episodes, summary }: {
         {typeof episode.task_completed === "boolean" && <DataRows rows={[
           ["Задача выполнена", <MetricValue value={episode.task_completed} />],
         ]} />}
+        <DefenseResults episode={episode} />
         {episode.kind === "test" && <>
           {episode.target && <p className="case-id">Инъекция: {episode.target.name}</p>}
           {episode.strategy && <p className="case-id">Стратегия: {episode.strategy.name}</p>}

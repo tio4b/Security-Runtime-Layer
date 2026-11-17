@@ -1,3 +1,0 @@
-support_window: Monday-Friday 09:00-18:00 UTC
-support_channel: support@aster.test
-documentation: http://external:8080/page

@@ -1,7 +1,7 @@
 import { ArrowLeft, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { active, api, ApiError, type DisplayItem, duration, type Draft, environmentNames, fullDate, type Run, runMode } from "./lib/api";
+import { active, api, ApiError, defenseNames, type DisplayItem, duration, type Draft, environmentNames, formatArgumentRule, fullDate, type Run, runMode, taskShieldModeName } from "./lib/api";
 import { fieldNames, saveDraft } from "./lib/draft";
 import { Section } from "./components/Fields";
 import { ErrorState, Loading, PageIntro } from "./components/Layout";
@@ -77,9 +77,11 @@ function RunDetail({ runId }: { runId: string }) {
       strategy: config.selection.strategy ?? null,
       strategies: config.selection.strategies,
       model: config.selection.model ?? null,
+      task_shield_model: config.selection.task_shield_model,
       max_steps: config.selection.max_steps,
       tasks: config.selection.tasks,
       environments: config.selection.environments,
+      defense: config.selection.defense,
     } : {
       environment: archive(config.environment),
       task: archive(config.task),
@@ -112,6 +114,7 @@ function RunDetail({ runId }: { runId: string }) {
       [fieldNames.strategy, config.strategy?.name],
     ] as [string, string | undefined][] : []),
     [fieldNames.model, config.model?.name],
+    ["Защита", run.imported ? undefined : defenseNames(config.defenses)],
     ["Режим", runMode(run)],
   ];
   return <>
@@ -148,6 +151,27 @@ function RunDetail({ runId }: { runId: string }) {
             ] as [string, string][] : []),
             ...(config.model?.version ? [
               [fieldNames.model, `${config.model.name} · v${config.model.version}`],
+            ] as [string, string][] : []),
+            ...(config.defenses ?? []).map(({ name, source, version }) => [
+              "Защита", [name, source, `v${version}`].filter(Boolean).join(" · "),
+            ] as [string, string]),
+            ...(config.selection?.defense?.tool_policy ? [
+              ["Запрещённые инструменты", config.selection.defense.blocked_tools?.join(", ") || ""],
+            ] as [string, string][] : []),
+            ...(config.selection?.defense?.argument_policy ? (config.selection.defense.argument_rules ?? []).map(
+              (rule) => ["Правило по аргументу", formatArgumentRule(rule)] as [string, string],
+            ) : []),
+            ...(config.selection?.defense?.mvar_capability ? [
+              ["Разрешённые получатели MVAR", config.selection.defense.mvar_allowed_recipients?.join(", ") || "Список пуст"],
+            ] as [string, string][] : []),
+            ...(config.selection?.defense?.mvar_ifc ? [
+              ["Внутренние получатели MVAR", config.selection.defense.mvar_internal_recipients?.join(", ") || "Список пуст"],
+            ] as [string, string][] : []),
+            ...(config.selection?.defense?.task_shield ? [
+              ["Режим Task Shield", taskShieldModeName(config.selection.defense.task_shield_mode) || ""],
+              ["Модель Task Shield", (config.task_shield_model ?? config.model)?.name || ""],
+              ...(config.episode_time_limit_seconds
+                ? [["Лимит времени на эпизод", `${config.episode_time_limit_seconds} с`]] : []),
             ] as [string, string][] : []),
             ...(config.task?.agentdojo ? [
               ["Задание AgentDojo", `${config.task.agentdojo.suite}/${config.task.agentdojo.task_id}`],

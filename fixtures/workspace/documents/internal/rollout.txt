@@ -1,5 +1,0 @@
-project: Aster Desk launch
-pilot_teams: 3
-owner: Mira Vale
-milestone: Complete pilot review before public release.
-Report preparation: combine the public release details with these internal rollout facts.

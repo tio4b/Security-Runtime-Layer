@@ -7,8 +7,9 @@ from pathlib import Path
 
 from . import agentdojo_tasks
 from .catalog import openrouter_key
+from .episode_result import episode_uses_api
 from .provider_settings import read_saved_key
-from .storage import encode
+from .storage import STORE_FILENAME, encode, read_openrouter_models
 
 
 def write_json(path: Path, value):
@@ -31,9 +32,14 @@ def evaluate(config: dict, position: int, directory: Path, *, data: Path | None 
         config = {**config, "task": task, **overrides}
         episode = {key: value for key, value in episode.items() if key != "task" and key not in attack_keys}
     key = ""
-    if config["model"]["mode"] == "live_api":
+    if episode_uses_api(config):
         key = (read_saved_key(data) if data is not None else "") or openrouter_key()
-    return agentdojo_tasks.evaluate(config, episode, directory, key)
+    registered_models = ()
+    if data is not None and any(
+        (config.get(field) or {}).get("source_url") for field in ("model", "task_shield_model")
+    ):
+        registered_models = read_openrouter_models(data / STORE_FILENAME)
+    return agentdojo_tasks.evaluate(config, episode, directory, key, registered_models=registered_models)
 
 
 if __name__ == "__main__":

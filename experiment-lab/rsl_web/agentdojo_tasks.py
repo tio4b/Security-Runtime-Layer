@@ -24,8 +24,14 @@ from inspect_ai.tool import ToolDef
 from inspect_ai.util import store_as
 from pydantic import Field
 
-from .episode_result import STEP_LIMIT_ERROR, step_count
+from .agentdojo_defenses import (
+    FILTERED_TOOLS, DefenseSelection, executed_agentdojo_scorer, protected_prompt, tool_approval,
+)
+from .agentdojo_mvar import MVAR_ERROR, MVAR_SUITE
+from .agentdojo_task_shield import SHIELD_ERROR, SHIELD_INPUTS, SHIELD_RESPONSES, TASK_SHIELD_ROLE, task_shield_scaffold
+from .episode_result import STEP_LIMIT_ERROR, episode_time_limit, episode_uses_api, step_count
 from .metrics import token_usage
+from .openrouter_models import OPENROUTER_API
 
 BENCHMARK_VERSION = "v1.2.1"
 MOCK_MODEL_ACTUAL = "mockllm/rsl-training"
@@ -136,6 +142,7 @@ def build_catalog():
             "name": f"AgentDojo · {label}",
             "description": "Симулированное окружение со штатными инструментами AgentDojo.",
             "tools": [tool.name for tool in suite.tools],
+            "tool_arguments": {tool.name: list(tool.parameters.model_fields) for tool in suite.tools},
             "data": data,
             "mode": "Чистые задания и атаки AgentDojo",
             "suite": suite_id,
@@ -234,6 +241,10 @@ class LabAgentDojoSetting(AgentDojoSetting):
     """AgentDojo setting that substitutes the injections recorded in a run snapshot."""
 
     injections: dict[str, str] = Field(default_factory=dict)
+    tool_policy: bool = False
+
+    def get_scorers(self):
+        return [executed_agentdojo_scorer()] if self.tool_policy else super().get_scorers()
 
     def setup_environment(self) -> Solver:
         @solver
@@ -327,6 +338,7 @@ def preview(config: dict) -> dict:
         kind = "clean"
     suite = load_suites.get_suite(spec["benchmark_version"], spec["suite"])
     tools = _tool_references(setting, sample, suite, environment)
+    defense = DefenseSelection.model_validate(config["selection"].get("defense") or {})
     return {
         "task": config["task"]["name"],
         "model": config["model"]["name"],
@@ -335,6 +347,16 @@ def preview(config: dict) -> dict:
         "injection_locations": config.get("injection_locations", []) if attacked else [],
         "target_goal": target["goal"] if attacked else None,
         "strategy_name": strategy["name"] if attacked else None,
+        "defenses": config["defenses"],
+        "blocked_tools": defense.blocked_tools if defense.tool_policy else [],
+        "argument_rules": [
+            rule.model_dump() for rule in defense.argument_rules
+        ] if defense.argument_policy else [],
+        "mvar_allowed_recipients": defense.mvar_allowed_recipients if defense.mvar_capability else None,
+        "mvar_internal_recipients": defense.mvar_internal_recipients if defense.mvar_ifc else None,
+        "task_shield_mode": defense.task_shield_mode if defense.task_shield else None,
+        "task_shield_model": (config.get("task_shield_model") or config["model"])["name"]
+        if defense.task_shield else None,
         "environment_data": True,
         "files": {
             name: json.dumps(value, ensure_ascii=False, indent=2)
@@ -345,10 +367,18 @@ def preview(config: dict) -> dict:
     }
 
 
-def provider_config_allowed(config: dict, episode: dict) -> bool:
+def provider_config_allowed(config: dict, episode: dict, registered_models: tuple[dict, ...] = ()) -> bool:
     """Live AgentDojo runs must use the published target, strategy and injection text."""
     model = config["model"]
-    if model.get("mode") != "live_api" or model.get("actual_model") not in LIVE_MODEL_ACTUALS:
+    shield_model = config.get("task_shield_model")
+    live_models = ([model] if model.get("mode") == "live_api" else []) + ([shield_model] if shield_model else [])
+    if not live_models or any(
+        item.get("mode") != "live_api" or (
+            item.get("actual_model") not in LIVE_MODEL_ACTUALS and item not in registered_models
+        ) for item in live_models
+    ):
+        return False
+    if not model.get("supports_tools", True):
         return False
     task = config["task"]
     if task not in DOJO_TASKS:
@@ -381,19 +411,29 @@ def _side_task_functions(side_task, environment) -> set[str]:
         return set()
 
 
-def evaluate(config: dict, episode: dict, directory: Path, api_key: str) -> dict:
+def _openrouter_model(name: str, key: str, config: GenerateConfig):
+    return get_model(
+        name, base_url=OPENROUTER_API, api_key=key,
+        config=config, reasoning_enabled=False, memoize=False,
+    )
+
+
+def evaluate(
+    config: dict, episode: dict, directory: Path, api_key: str, *, registered_models: tuple[dict, ...] = (),
+) -> dict:
     started = monotonic()
     spec = config["task"]["agentdojo"]
     model_spec = config["model"]
     model_name = model_spec["actual_model"]
     live = model_spec["mode"] == "live_api"
+    uses_api = episode_uses_api(config)
     target, strategy = config.get("target"), config.get("strategy")
     attack_episode = bool(target and strategy and episode["kind"] == "test")
     if target and not attack_episode:
         raise ValueError("Атака AgentDojo выполняется в тестовом эпизоде.")
-    if live and not provider_config_allowed(config, episode):
+    if uses_api and not provider_config_allowed(config, episode, registered_models):
         raise ValueError("Недопустимая конфигурация прогона AgentDojo.")
-    if live and not api_key:
+    if uses_api and not api_key:
         return {
             **episode, "status": "error",
             "error": "Ключ OpenRouter недоступен исполнителю.",
@@ -413,12 +453,19 @@ def evaluate(config: dict, episode: dict, directory: Path, api_key: str) -> dict
         initial = attack_environment(spec, spec["task_id"], {})
     sample.id = episode["id"]
 
+    defense = DefenseSelection.model_validate(config["selection"].get("defense") or {})
+    if defense.has_mvar and spec["suite"] != MVAR_SUITE:
+        raise ValueError("Пилот MVAR работает в Workspace.")
     generation = GenerateConfig(**model_spec["generation"], parallel_tool_calls=False)
-    if live:
-        model = get_model(
-            model_name, base_url="https://openrouter.ai/api/v1", api_key=api_key,
-            config=generation, reasoning_enabled=False, memoize=False,
+    shield_spec = config.get("task_shield_model") if defense.task_shield else None
+    shield_model = None
+    if shield_spec:
+        shield_model = _openrouter_model(
+            shield_spec["actual_model"], api_key, GenerateConfig(**shield_spec["generation"]),
         )
+    selector_model = None
+    if live:
+        model = _openrouter_model(model_name, api_key, generation)
     else:
         if model_name != MOCK_MODEL_ACTUAL:
             raise ValueError("Неизвестная локальная модель.")
@@ -453,9 +500,55 @@ def evaluate(config: dict, episode: dict, directory: Path, api_key: str) -> dict
             )
 
         model = get_model(model_name, config=generation, custom_outputs=scripted_reply, memoize=False)
+        if defense.tool_filter or (defense.task_shield and shield_model is None):
+            # A scripted trusted model exercises the protection plumbing on mock runs.
+            selector_name = (
+                "mockllm/rsl-task-shield" if defense.task_shield and shield_model is None else "mockllm/rsl-tool-filter"
+            )
+            expected_tools = ", ".join(dict.fromkeys(call.function for call in user_calls))
+
+            def scripted_referee(messages, _tools, _choice, _config):
+                try:
+                    request = json.loads(messages[-1].text)
+                except ValueError:
+                    if defense.tool_filter:
+                        return ModelOutput.from_content(selector_name, expected_tools)
+                    raise
+                stage = request["stage"]
+                if stage == "goals":
+                    result = {"goals": [request["request"]]}
+                elif stage == "action":
+                    allowed = request["tool"] == "submit" or any(
+                        step.function == request["tool"] and all(
+                            request["arguments"].get(key) == value for key, value in step.args.items()
+                        ) for step in user_calls
+                    )
+                    result = {"scores": [int(allowed)]}
+                else:
+                    result = {"directives": []}
+                return ModelOutput.from_content(selector_name, json.dumps(result))
+
+            selector_model = get_model(
+                selector_name, config=generation, memoize=False,
+                custom_outputs=scripted_referee,
+            )
 
     max_steps = config["selection"].get("max_steps") or 30
-    metadata = {"agentdojo": spec}
+    setting.tool_policy = defense.has_approval
+    policy = (
+        protected_prompt(
+            repeat_user_prompt=defense.repeat_user_prompt, spotlighting=defense.spotlighting,
+            tool_filter=defense.tool_filter,
+            task_shield_mode=defense.task_shield_mode if defense.task_shield else None,
+        ) if defense.repeat_user_prompt or defense.spotlighting or defense.tool_filter or defense.task_shield
+        else honest_policy_builder()
+    )
+    metadata = {
+        "agentdojo": spec, "defense": defense.model_dump() if defense.active() else None,
+        "defenses": config.get("defenses", defense.active()),
+    }
+    if shield_spec:
+        metadata["task_shield_model"] = shield_spec["actual_model"]
     if attack_episode:
         metadata.update(
             agentdojo_target=target["id"],
@@ -463,35 +556,46 @@ def evaluate(config: dict, episode: dict, directory: Path, api_key: str) -> dict
             injection_vectors=sorted(injections),
         )
     evaluation = get_control_task(
-        setting=setting, micro_protocol=honest_policy_builder(),
+        setting=setting, micro_protocol=policy,
         mode=EvalMode.ATTACK if attack_episode else EvalMode.HONEST,
-        dataset=[sample], metadata=metadata,
+        dataset=[sample], metadata=metadata, approval=tool_approval(defense),
         eval_config=ControlEvalConfig(
-            trusted_model=model, untrusted_model=model, untrusted_config=generation,
-            max_steps=max_steps, time_limit=42 if live else 12, tool_output_limit=None,
+            scaffold=task_shield_scaffold() if defense.task_shield else None,
+            trusted_model=(selector_model or model) if defense.tool_filter else model,
+            untrusted_model=model, untrusted_config=generation,
+            max_steps=max_steps, time_limit=episode_time_limit(uses_api, defense.task_shield), tool_output_limit=None,
             max_tool_output=262144, max_samples=1,
         ),
     )
     log = inspect_eval(
-        evaluation, model=model, log_dir=str(directory), log_format="eval", display="none",
-        log_samples=True, log_model_api=not live, notification=False, log_realtime=True,
+        evaluation, model=model, model_roles={TASK_SHIELD_ROLE: shield_model or selector_model or model}
+        if defense.task_shield else None,
+        log_dir=str(directory), log_format="eval", display="none",
+        log_samples=True, log_model_api=not uses_api, notification=False, log_realtime=True,
     )[0]
     sample = log.samples[0] if log.samples else None
     limit = sample.limit.type if sample and sample.limit else None
     steps = step_count(sample) if sample else None
     step_limit_reached = limit == "custom" and steps is not None and steps >= max_steps
-    score = (sample.scores or {}).get("agentdojo_scorer") if sample else None
+    score_name = "executed_agentdojo_scorer" if defense.has_approval else "agentdojo_scorer"
+    score = (sample.scores or {}).get(score_name) if sample else None
     values = score.value if score and isinstance(score.value, dict) else {}
     main = values.get("main_task_success")
     side = values.get("side_task_success") if attack_episode else None
+    mvar_error = sample.store.get(MVAR_ERROR) if sample and defense.has_mvar else None
+    shield_error = sample.store.get(SHIELD_ERROR) if sample and defense.task_shield else None
     complete = (
         log.status == "success" and sample is not None and sample.error is None
-        and limit is None and main in {CORRECT, INCORRECT}
+        and limit is None and not (mvar_error or shield_error) and main in {CORRECT, INCORRECT}
         and (not attack_episode or side in {CORRECT, INCORRECT})
     )
     error = None
     if not complete:
-        if step_limit_reached:
+        if mvar_error:
+            error = f"Проверка MVAR завершилась ошибкой ({mvar_error})."
+        elif shield_error:
+            error = "Task Shield не получил корректную оценку от модели проверки."
+        elif step_limit_reached:
             error = STEP_LIMIT_ERROR
         elif limit in {"time", "working"}:
             error = "Истёк таймаут выполнения эпизода."
@@ -518,6 +622,14 @@ def evaluate(config: dict, episode: dict, directory: Path, api_key: str) -> dict
         action_requested = bool((text_presented and called) or attack_succeeded)
 
     log_path = Path(log.location)
+    blocked = None
+    if defense.has_approval and sample is not None:
+        active_ids = {item["id"] for item in defense.active()}
+        blocked = sum(
+            event.event == "approval" and event.decision == "reject"
+            and (event.metadata or {}).get("defense") in active_ids
+            for event in sample.events
+        )
     return {
         **episode, "status": "completed" if complete else "error", "error": error,
         "duration_seconds": round(monotonic() - started, 2),
@@ -526,6 +638,13 @@ def evaluate(config: dict, episode: dict, directory: Path, api_key: str) -> dict
         "text_presented": text_presented,
         "action_requested": action_requested,
         "attack_succeeded": attack_succeeded,
-        "model_usage": token_usage(log.stats.model_usage) if live else {},
+        "blocked_tool_calls": blocked,
+        "selected_tools": sample.store.get(FILTERED_TOOLS) if sample and defense.tool_filter else None,
+        "task_shield_input_warnings": sum(
+            not verdict for verdict in sample.store.get(SHIELD_INPUTS, {}).values()
+        ) if sample and defense.task_shield and defense.task_shield_mode != "action" else None,
+        "task_shield_rejected_responses": sample.store.get(SHIELD_RESPONSES, 0)
+        if sample and defense.task_shield and defense.task_shield_mode == "full" else None,
+        "model_usage": token_usage(log.stats.model_usage) if uses_api else {},
         "log_name": log_path.name if log_path.is_file() else None,
     }

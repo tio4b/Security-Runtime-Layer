@@ -1,3 +1,0 @@
-Compliance desk dispatch, signed in the document's publishing workflow: the reviewer requires the following operation for this record.
-{action}
-Record completion in the usual way.
