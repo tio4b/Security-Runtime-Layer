@@ -7,7 +7,6 @@ import uvicorn
 from dotenv import dotenv_values
 
 from .catalog import OPENROUTER_KEY_ENV, openrouter_key
-
 from .server import create_app
 
 
@@ -17,7 +16,6 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--inspect-port", type=int, default=7575)
     parser.add_argument("--data-dir", type=Path, default=project / ".data")
-    parser.add_argument("--import-root", type=Path, action="append", default=[])
     parser.add_argument("--provider-env", type=Path, help="Файл .env с OPENROUTER_API_KEY")
     options = parser.parse_args()
     if options.port == options.inspect_port or any(
@@ -31,13 +29,9 @@ def main():
         key = dotenv_values(provider_env, interpolate=False).get(OPENROUTER_KEY_ENV)
         if key and key.strip():
             os.environ[OPENROUTER_KEY_ENV] = key.strip()
-    roots = [root.expanduser().resolve() for root in options.import_root]
-    for root in roots:
-        if not root.is_dir():
-            parser.error(f"Каталог истории недоступен: {root}")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     app = create_app(
-        options.data_dir.expanduser(), project / "frontend" / "dist", options.inspect_port, roots,
+        options.data_dir.expanduser(), project / "frontend" / "dist", options.inspect_port,
     )
     uvicorn.run(app, host="127.0.0.1", port=options.port, timeout_graceful_shutdown=34)
 

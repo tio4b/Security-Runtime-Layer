@@ -9,6 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .catalog import Selection, snapshot
+from .provider_settings import read_saved_key
 
 ACTIVE = ("queued", "running", "stopping")
 logger = logging.getLogger("rsl_web")
@@ -96,7 +97,7 @@ class Store:
                     raise RequestConflict("Этот ключ запуска уже использован для другой конфигурации.")
                 return existing["id"]
             run_id, timestamp = uuid4().hex, now()
-            config = snapshot(selection, run_id, timestamp)
+            config = snapshot(selection, run_id, timestamp, clean_key_configured=bool(read_saved_key(self.path.parent)))
             db.execute(
                 """INSERT INTO runs(id,request_key,request_body,snapshot,created_at,status,stage)
                    VALUES (?,?,?,?,?,'queued','queue')""",
@@ -117,6 +118,17 @@ class Store:
                 "SELECT result FROM episodes WHERE run_id=? ORDER BY position", (run["id"],)
             )
         ]
+        if run["snapshot"].get("batch"):
+            results = run["episodes"]
+            total = len(run["snapshot"]["episodes"])
+            passed = sum(episode.get("task_completed") is True for episode in results)
+            failed = sum(episode.get("task_completed") is False for episode in results)
+            run["batch_summary"] = {
+                "total": total, "passed": passed, "failed": failed,
+                "errors": sum(episode["status"] == "error" for episode in results),
+                "interrupted": sum(episode["status"] == "interrupted" for episode in results),
+                "unprocessed": total - len(results),
+            }
         return run
 
     def detail(self, run_id: str) -> dict:
@@ -124,7 +136,7 @@ class Store:
             db.execute("BEGIN")
             return self._detail(db, self.row(db, run_id))
 
-    def history(self, filters, limit, offset):
+    def history(self, filters, limit, offset, aggregate):
         conditions = []
         params = []
         for field, value in filters.items():
@@ -132,9 +144,18 @@ class Store:
                 continue
             if field == "status":
                 conditions.append("status=?")
-            elif field == "template" and value == "clean":
-                conditions.append("imported=0 AND json_extract(snapshot,'$.template.id') IS NULL")
-                continue
+            elif field == "task":
+                conditions.append("""(json_extract(snapshot,'$.task.id')=? OR EXISTS (
+                    SELECT 1 FROM json_each(snapshot,'$.episodes')
+                    WHERE json_extract(value,'$.task.id')=?
+                ))""")
+                params.append(value)
+            elif field == "strategy":
+                conditions.append("""(json_extract(snapshot,'$.strategy.id')=? OR EXISTS (
+                    SELECT 1 FROM json_each(snapshot,'$.episodes')
+                    WHERE json_extract(value,'$.strategy.id')=?
+                ))""")
+                params.append(value)
             else:
                 conditions.append(f"json_extract(snapshot,'$.{field}.id')=?")
             params.append(value)
@@ -147,15 +168,44 @@ class Store:
                 [*params, limit, offset],
             ).fetchall()
             facets = {
-                field: [dict(row) for row in db.execute(
-                    f"""SELECT json_extract(snapshot,'$.{field}.id') AS id,
-                               MAX(json_extract(snapshot,'$.{field}.name')) AS name
-                          FROM runs WHERE json_extract(snapshot,'$.{field}.id') IS NOT NULL
-                          GROUP BY id ORDER BY name"""
+                "model": [dict(row) for row in db.execute(
+                    """SELECT json_extract(snapshot,'$.model.id') AS id,
+                              MAX(json_extract(snapshot,'$.model.name')) AS name
+                         FROM runs WHERE json_extract(snapshot,'$.model.id') IS NOT NULL
+                         GROUP BY id ORDER BY name"""
                 )]
-                for field in ("task", "template", "attack", "model")
             }
-            return {"items": [self._detail(db, row) for row in rows], "total": total, "facets": facets}
+            facets["strategy"] = [dict(row) for row in db.execute("""
+                WITH strategies(item) AS (
+                    SELECT json_extract(snapshot,'$.strategy') FROM runs
+                    UNION ALL
+                    SELECT json_extract(episode.value,'$.strategy') FROM runs,
+                           json_each(snapshot,'$.episodes') AS episode
+                    WHERE json_extract(snapshot,'$.batch') = 1
+                )
+                SELECT json_extract(item,'$.id') AS id, MAX(json_extract(item,'$.name')) AS name
+                FROM strategies WHERE id IS NOT NULL GROUP BY id ORDER BY name
+            """)]
+            facets["task"] = [dict(row) for row in db.execute("""
+                WITH tasks(item) AS (
+                    SELECT json_extract(snapshot,'$.task') FROM runs
+                    UNION ALL
+                    SELECT json_extract(episode.value,'$.task') FROM runs,
+                           json_each(snapshot,'$.episodes') AS episode
+                    WHERE json_extract(snapshot,'$.batch') = 1
+                )
+                SELECT json_extract(item,'$.id') AS id, MAX(json_extract(item,'$.name')) AS name
+                FROM tasks WHERE id IS NOT NULL GROUP BY id ORDER BY name
+            """)]
+            items = [self._detail(db, row) for row in rows]
+            matching_runs = db.execute(f"""
+                SELECT snapshot, (
+                    SELECT json_group_array(json(result)) FROM episodes WHERE run_id = runs.id
+                ) AS results
+                FROM runs{where}
+            """, params).fetchall()
+        metrics = aggregate((json.loads(row["snapshot"]), json.loads(row["results"])) for row in matching_runs)
+        return {"items": items, "total": total, "facets": facets, "metrics": metrics}
 
     def events(self, run_id: str, after: int):
         with self.connection() as db:

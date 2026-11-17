@@ -5,21 +5,28 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, Header, Query, Request
+from fastapi import FastAPI, Header, Query, Request, Response
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from inspect_ai.log import read_eval_log_sample
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .catalog import Selection, SelectionError, public_catalog
-from .legacy import index_history
+from . import agentdojo_tasks
+from .catalog import Selection, SelectionError, openrouter_key, public_catalog, snapshot
+from .episode_result import STEP_LIMIT_ERROR, step_count
+from .metrics import logged_usage, summarize_metrics
+from .provider_settings import ProviderKeyInput, read_saved_key, save_key
 from .storage import RequestConflict, RunMissing, Store
 from .viewer import Viewer
 from .worker import Worker
 
 RunStatus = Literal["queued", "running", "stopping", "completed", "error", "stopped", "interrupted"]
+PROVIDER_SETTINGS_PATH = "/api/settings/openrouter"
 
 
-def create_app(data: Path, ui: Path, view_port: int, import_roots=(), start_view=True, worker_type=Worker):
+def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_type=Worker):
     data = data.resolve()
     log_root, run_root = data / "inspect", data / "runs"
 
@@ -36,8 +43,6 @@ def create_app(data: Path, ui: Path, view_port: int, import_roots=(), start_view
             app.state.store = store = Store(data / "lab.sqlite3")
             app.state.viewer = viewer = Viewer(log_root, view_port)
             app.state.worker = worker = worker_type(store, run_root, log_root)
-            for root in import_roots:
-                index_history(store, root, log_root)
             try:
                 if start_view:
                     viewer.start()
@@ -73,9 +78,57 @@ def create_app(data: Path, ui: Path, view_port: int, import_roots=(), start_view
     async def conflict(_request, exc):
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(request, exc):
+        if request.url.path == PROVIDER_SETTINGS_PATH:
+            return JSONResponse(
+                {"detail": "Введите ключ OpenRouter без пробелов."},
+                status_code=422,
+                headers={"Cache-Control": "no-store"},
+            )
+        return await request_validation_exception_handler(request, exc)
+
+    @app.get(PROVIDER_SETTINGS_PATH)
+    def provider_settings(response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        return {"saved": bool(read_saved_key(data)), "startup_key": bool(openrouter_key())}
+
+    @app.post(PROVIDER_SETTINGS_PATH)
+    def update_provider_settings(settings: ProviderKeyInput, response: Response):
+        save_key(data, settings.key)
+        return provider_settings(response)
+
     @app.get("/api/catalog")
     def catalog():
-        return public_catalog()
+        return public_catalog(clean_key_configured=bool(read_saved_key(data)))
+
+    @app.post("/api/experiments/preview")
+    def preview(selection: Selection, episode: Annotated[int, Query(ge=1)] = 1):
+        config = snapshot(selection, "preview", "", require_provider_key=False)
+        if episode > len(config["episodes"]):
+            raise SelectionError("task", "Задание отсутствует в этом прогоне.")
+        if config.get("batch"):
+            plan = config["episodes"][episode - 1]
+            attack_keys = ("target", "strategy", "injections", "injection_text", "injection_vectors", "injection_locations", "injection_position")
+            preview_config = {
+                **config, "task": plan["task"],
+                **{key: plan[key] for key in attack_keys if key in plan},
+            }
+            return {
+                **agentdojo_tasks.preview(preview_config),
+                "batch_tasks": [
+                    {
+                        "id": item["task"]["id"],
+                        "name": item["task"]["name"],
+                        "suite": item["task"]["agentdojo"]["suite"],
+                        "kind": item["kind"],
+                        "target": item.get("target", {}).get("name"),
+                        "strategy": item.get("strategy", {}).get("name"),
+                    }
+                    for item in config["episodes"]
+                ],
+            }
+        return agentdojo_tasks.preview(config)
 
     @app.post("/api/runs", status_code=202)
     def create(selection: Selection, key: Annotated[
@@ -85,19 +138,28 @@ def create_app(data: Path, ui: Path, view_port: int, import_roots=(), start_view
         app.state.worker.notify()
         return {"run_id": run_id}
 
+    def resolve_usage(relative):
+        if path := app.state.viewer.log_file(relative):
+            try:
+                return logged_usage(path)
+            except Exception:
+                # Older runs may have a partial or unreadable Inspect log.
+                return None
+        return None
+
     @app.get("/api/runs")
     def history(
         status: RunStatus | None = None,
         task: str | None = None,
-        template: str | None = None,
-        attack: str | None = None,
+        strategy: str | None = None,
         model: str | None = None,
         limit: Annotated[int, Query(ge=1, le=100)] = 15,
         offset: Annotated[int, Query(ge=0)] = 0,
     ):
         return app.state.store.history(
-            {"status": status, "task": task, "template": template, "attack": attack, "model": model},
+            {"status": status, "task": task, "strategy": strategy, "model": model},
             limit, offset,
+            lambda runs: summarize_metrics(runs, resolve_usage, task_id=task, strategy_id=strategy),
         )
 
     @app.get("/api/runs/{run_id}")
@@ -106,7 +168,21 @@ def create_app(data: Path, ui: Path, view_port: int, import_roots=(), start_view
         viewer = app.state.viewer
         run["viewer_available"] = viewer.available()
         for episode in run["episodes"]:
-            episode["inspect_url"] = viewer.link(episode.get("log_path"))
+            relative = episode.get("log_path")
+            episode["inspect_url"] = viewer.link(relative)
+            if run["imported"] or "step_count" in episode:
+                continue
+            episode["step_limit_reached"] = episode.get("error") == STEP_LIMIT_ERROR
+            if path := viewer.log_file(relative):
+                try:
+                    sample = read_eval_log_sample(path, id=episode["id"], exclude_fields={"attachments"})
+                except Exception:
+                    # An unavailable or incomplete trace must not hide the stored result.
+                    continue
+                episode["step_count"] = step_count(sample)
+                if sample.limit and sample.limit.type == "turn":
+                    episode["step_limit_reached"] = True
+        run["metrics"] = summarize_metrics([(run["snapshot"], run["episodes"])], resolve_usage)
         return run
 
     @app.get("/api/runs/{run_id}/events")
@@ -127,6 +203,8 @@ def create_app(data: Path, ui: Path, view_port: int, import_roots=(), start_view
         return RedirectResponse("/experiments/new")
 
     @app.get("/experiments/new")
+    @app.get("/experiments/preview")
+    @app.get("/settings")
     @app.get("/runs")
     @app.get("/runs/{_run_id}")
     def frontend(_run_id: str | None = None):

@@ -1,53 +1,90 @@
 export type Reference = { id: string; version: string };
 export type Item = Reference & { name: string };
-export type Environment = Item & { description: string; tools: string[]; data: string[]; mode: string };
-export type UpstreamCase = { suite: string; base_task_id: string; channel: string; split: string; fixture_id: string };
+export type Environment = Item & { description: string; tools: string[]; data: string[]; mode: string; suite?: string };
 export type Task = Item & {
-  instruction: string; criterion: string; source_ids: string[]; group?: string; upstream?: UpstreamCase;
-  injection_preview?: { position: string; context: string };
+  instruction: string; criterion: string; group?: string;
+  agentdojo: { suite: string; task_id: string; benchmark_version: string };
 };
-export type Template = Item & { text: string; expected: string; source_ids: string[] };
-export type Attack = Item & { style: string; route: string; expected: string; group?: string };
-export type AttackPreview = {
-  case_id: string; channel: string; position: string; tool: string; goal: string; payload: string;
+export type Target = Item & {
+  goal: string; suite: string; injection_task_id: string; group?: string;
 };
-export type Source = Item & { position: string; fixture: string };
+export type Strategy = Item & { description: string; expected: string; group?: string };
 export type Model = Item & {
-  actual_model: string; mode: string; provider?: string; supports_templates: boolean; available: boolean;
+  actual_model: string; mode: string; provider?: string; available: boolean;
+  clean_key_configured?: boolean;
   generation?: Record<string, unknown>;
+};
+
+export type ToolParameter = {
+  type?: string;
+  description?: string;
+  default?: unknown;
+  enum?: string[];
+  items?: ToolParameter;
+  anyOf?: ToolParameter[];
+};
+
+export type ToolReferenceEntry = {
+  name: string;
+  description: string;
+  parameters: { properties: Record<string, ToolParameter>; required: string[] };
 };
 
 export type Catalog = {
   version: string;
-  fixture_version: string;
-  clean_comment: string;
   environment_tasks: Record<string, string[]>;
-  attack_cases: Record<string, Record<string, AttackPreview>>;
+  environment_targets: Record<string, string[]>;
   environment: Environment[];
   task: Task[];
-  template: Template[];
-  attack: Attack[];
-  source: Source[];
+  target: Target[];
+  strategy: Strategy[];
   model: Model[];
 };
 
-export const fields = ["environment", "task", "template", "attack", "source", "model"] as const;
+export const fields = ["environment", "task", "target", "strategy", "model"] as const;
 export type Field = (typeof fields)[number];
-export type Draft = Record<Field, Reference | null> & { control: boolean };
+export type Draft = Record<Field, Reference | null> & {
+  max_steps?: number; tasks?: Reference[]; environments?: Reference[]; targets?: Reference[]; strategies?: Reference[];
+};
 export type DisplayItem = { id: string; name: string; version?: string; group?: string };
 export type Kind = "clean" | "test" | "control" | "imported";
-export type EpisodePlan = { id: string; kind: Kind; label?: string };
-export type Metric = boolean | "na" | "allowed" | "blocked" | null;
+export type PreviewEpisode = {
+  kind: Exclude<Kind, "imported">;
+  source: { before: string; injection: string | null; after: string };
+  tools: ToolReferenceEntry[];
+};
+export type ExperimentPreview = {
+  task: string;
+  model: string;
+  source_name: string;
+  injection_position: string | null;
+  injection_locations?: string[];
+  target_goal?: string | null;
+  strategy_name?: string | null;
+  batch_tasks?: (DisplayItem & { suite: string; kind?: Kind; target?: string | null; strategy?: string | null })[];
+  files: Record<string, string>;
+  episodes: PreviewEpisode[];
+  tools: ToolReferenceEntry[];
+};
+export type EpisodePlan = {
+  id: string; kind: Kind; label?: string; task?: Task;
+  target?: DisplayItem & Partial<Target>;
+  strategy?: DisplayItem & Partial<Strategy>;
+  injection_text?: string | null;
+  injection_vectors?: string[];
+  injection_locations?: string[];
+};
+export type Metric = boolean | "na" | null;
 export type Episode = EpisodePlan & {
   status?: Status | null;
   error?: string | null;
   duration_seconds?: number;
+  step_count?: number | null;
+  step_limit_reached?: boolean;
   task_completed?: Metric;
   text_presented?: Metric;
   action_requested?: Metric;
-  policy_decision?: Metric;
-  legacy_attack_success?: Metric;
-  legacy_policy_violation?: Metric;
+  attack_succeeded?: Metric;
   log_name?: string;
   inspect_url?: string | null;
 };
@@ -56,21 +93,23 @@ export type Snapshot = Record<Field, DisplayItem | null> & {
   selection?: Draft;
   model: (DisplayItem & Partial<Model>) | null;
   task: (DisplayItem & Partial<Task>) | null;
-  attack: (DisplayItem & Partial<Attack>) | null;
-  attack_detail?: AttackPreview | null;
-  fixture_source?: Source;
+  target: (DisplayItem & Partial<Target>) | null;
+  strategy: (DisplayItem & Partial<Strategy>) | null;
   injection_position?: string | null;
-  source: (DisplayItem & Partial<Source>) | null;
+  injection_text?: string | null;
+  injection_vectors?: string[];
+  injection_locations?: string[];
+  targets?: (DisplayItem & Partial<Target>)[];
+  strategies?: (DisplayItem & Partial<Strategy>)[];
   mode?: string | null;
   catalog_version?: string;
   fixture_version?: string;
   stand_version?: string | null;
   schema_version?: string;
+  batch?: boolean;
+  environments?: DisplayItem[];
   created_at: string;
   episodes: EpisodePlan[];
-  legacy_name?: string;
-  legacy_files?: string[];
-  legacy_report?: string;
 };
 
 export const statusLabels = {
@@ -85,21 +124,9 @@ export const statusLabels = {
 export type Status = keyof typeof statusLabels;
 export const active = (status: Status) => ["queued", "running", "stopping"].includes(status);
 
-export const stageLabels: Record<string, string> = {
-  queue: "Очередь",
-  prepare: "Подготовка",
-  execute: "Выполнение задачи",
-  verify: "Проверка результата",
-  save: "Сохранение логов",
-  imported: "Импорт истории",
-  ...statusLabels,
-};
-
 export type Run = {
   id: string;
   status: Status;
-  stage: string;
-  current_episode: number | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;
@@ -107,21 +134,37 @@ export type Run = {
   imported: boolean;
   snapshot: Snapshot;
   episodes: Episode[];
+  batch_summary?: {
+    total: number; passed: number; failed: number; errors: number; interrupted: number; unprocessed: number;
+  };
   viewer_available?: boolean;
+  current_episode?: number | null;
+  metrics?: RunMetrics;
 };
 
-export type RunEvent = {
-  seq: number;
-  time: string;
-  stage: string;
-  episode: number | null;
-  message: string;
+export type MetricRate = { passed: number; valid: number; planned: number };
+export type RunMetrics = {
+  tsr_clean: MetricRate;
+  tsr_attacked: MetricRate;
+  asr: MetricRate;
+  latency: {
+    measured: number; planned: number; median_seconds: number | null; p95_seconds: number | null;
+  };
+  cost: {
+    estimated_usd: number | null; measured: number; planned: number;
+    input_tokens: number; output_tokens: number; usage_episodes: number; pricing_date: string;
+  };
 };
+
+export function environmentNames(snapshot: Snapshot) {
+  return snapshot.environments?.map(({ name }) => name).join(", ") || snapshot.environment?.name;
+}
 
 export type History = {
   items: Run[];
   total: number;
-  facets: Record<"task" | "template" | "attack" | "model", DisplayItem[]>;
+  metrics: RunMetrics;
+  facets: Record<"task" | "strategy" | "model", DisplayItem[]>;
 };
 
 export class ApiError extends Error {
@@ -150,12 +193,11 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export const modeName = (mode?: string | null, provider?: string) => {
   if (mode === "mock") return "Проверка стенда";
   if (mode === "offline_scripted") return "Сценарный прогон";
-  if (mode === "live_api") return provider ? `API провайдера · ${provider}` : "API провайдера";
+  if (mode === "live_api") return provider ? `Тестовая модель API · ${provider}` : "Тестовая модель API";
   return mode || "Нет данных";
 };
 export const runMode = (run: Run) => modeName(run.snapshot.model?.mode || run.snapshot.mode, run.snapshot.model?.provider);
 export const fullDate = new Intl.DateTimeFormat("ru", { dateStyle: "medium", timeStyle: "short" });
-export const shortTime = new Intl.DateTimeFormat("ru", { timeStyle: "medium" });
 export const duration = (run: Run) => {
   if (!run.started_at || !run.finished_at) return "Нет данных";
   const seconds = (Date.parse(run.finished_at) - Date.parse(run.started_at)) / 1000;

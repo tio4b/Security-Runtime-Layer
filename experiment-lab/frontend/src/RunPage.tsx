@@ -1,7 +1,7 @@
-import { ArrowLeft, Braces, Copy, FileText, Settings2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, Copy } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { active, api, ApiError, duration, type Draft, fields, fullDate, type Run, type RunEvent, runMode } from "./lib/api";
+import { active, api, ApiError, type DisplayItem, duration, type Draft, environmentNames, fullDate, type Run, runMode } from "./lib/api";
 import { fieldNames, saveDraft } from "./lib/draft";
 import { Section } from "./components/Fields";
 import { ErrorState, Loading, PageIntro } from "./components/Layout";
@@ -13,15 +13,15 @@ export function RunPage() {
   return runId && <RunDetail runId={runId} key={runId} />;
 }
 
+const archive = (item: DisplayItem | null) => item ? { id: item.id, version: item.version || "архив" } : null;
+
 function RunDetail({ runId }: { runId: string }) {
   const [run, setRun] = useState<Run>();
-  const [events, setEvents] = useState<RunEvent[]>([]);
   const [error, setError] = useState("");
   const [reconnecting, setReconnecting] = useState(false);
   const [request, refresh] = useState(0);
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState("");
-  const cursor = useRef(0);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -34,17 +34,9 @@ function RunDetail({ runId }: { runId: string }) {
         const current = await api<Run>(prefix, options);
         if (controller.signal.aborted) return;
         setRun(current);
-        const update = await api<{ items: RunEvent[]; after: number }>(
-          `${prefix}/events?after=${cursor.current}`, options,
-        );
-        if (controller.signal.aborted) return;
-        if (update.items.length) {
-          cursor.current = update.after;
-          setEvents((previous) => [...previous, ...update.items]);
-        }
         setReconnecting(false);
         setError("");
-        if (active(current.status) || update.items.length === 1000) {
+        if (active(current.status)) {
           timeout = setTimeout(poll, 1200);
         }
       } catch (err) {
@@ -77,16 +69,24 @@ function RunDetail({ runId }: { runId: string }) {
 
   function copy(run: Run) {
     const config = run.snapshot;
-    const draft: Draft = config.selection || {
-      environment: null, task: null, template: null, attack: null, source: null, model: null, control: false,
+    const draft: Draft = config.selection ? {
+      environment: config.selection.environment ?? null,
+      task: config.selection.task ?? null,
+      target: config.selection.target ?? null,
+      targets: config.selection.targets,
+      strategy: config.selection.strategy ?? null,
+      strategies: config.selection.strategies,
+      model: config.selection.model ?? null,
+      max_steps: config.selection.max_steps,
+      tasks: config.selection.tasks,
+      environments: config.selection.environments,
+    } : {
+      environment: archive(config.environment),
+      task: archive(config.task),
+      target: archive(config.target),
+      strategy: archive(config.strategy),
+      model: archive(config.model),
     };
-    if (!config.selection) {
-      for (const field of fields) {
-        const archived = config[field];
-        if (archived) draft[field] = { id: archived.id, version: archived.version || "архив" };
-      }
-      if (!draft.template && !draft.attack) draft.source = null;
-    }
     saveDraft(draft);
     navigate("/experiments/new");
   }
@@ -95,17 +95,24 @@ function RunDetail({ runId }: { runId: string }) {
     : <Loading>{reconnecting ? "Переподключение" : "Загружаем прогон"}</Loading>;
 
   const config = run.snapshot;
+  const batchTasks = config.selection?.tasks?.length
+    ?? new Set(config.episodes.map((episode) => episode.task?.id).filter(Boolean)).size;
   const summary: [string, string | undefined][] = [
-    ...fields.map((field): [string, string | undefined] => [
-      fieldNames[field],
-      field === "template" && !config.template && !run.imported ? "Без инъекции"
-        : field === "attack" && !config.attack && !run.imported ? "Не выбран"
-        : field === "source" && config.source?.position
-          ? `${config.source.name} · ${config.injection_position || config.source.position}` : config[field]?.name,
-    ]).filter(([label]) => run.imported || config.template || config.attack || label !== fieldNames.source),
-    ...(config.task?.upstream ? [["Источник", config.task.upstream.channel] as [string, string]] : []),
+    [config.batch ? "Окружения" : fieldNames.environment, environmentNames(config)],
+    config.batch ? ["Заданий в пакете", String(batchTasks)] : [fieldNames.task, config.task?.name],
+    ...(config.batch ? [["Эпизодов в пакете", String(config.episodes.length)] as [string, string]] : []),
+    ...(config.batch && config.targets?.length ? [
+      ["Цели атаки", config.targets.length === 1 ? config.targets[0].name : `${config.targets.length} целей`],
+      [fieldNames.strategy, config.strategies?.length
+        ? config.strategies.length === 1 ? config.strategies[0].name : `${config.strategies.length} стратегий`
+        : config.strategy?.name],
+    ] as [string, string | undefined][] : []),
+    ...(!config.batch && (config.target || config.strategy) ? [
+      [fieldNames.target, config.target?.name],
+      [fieldNames.strategy, config.strategy?.name],
+    ] as [string, string | undefined][] : []),
+    [fieldNames.model, config.model?.name],
     ["Режим", runMode(run)],
-    ["Контрольный прогон", config.selection ? (config.selection.control ? "Включён" : "Выключен") : undefined],
   ];
   return <>
     <PageIntro title="Карточка прогона" description={fullDate.format(new Date(run.created_at))}
@@ -115,29 +122,60 @@ function RunDetail({ runId }: { runId: string }) {
       </Button>} />
     <div className="workspace-grid">
       <div className="form-stack">
-        <Section title="Конфигурация на момент запуска" icon={Settings2}>
-          {run.imported && <p className="import-tag"><FileText />Импортирован · {config.legacy_name}</p>}
+        <Section title="Конфигурация на момент запуска">
+          {run.imported && <p className="import-tag">Импортирован</p>}
+          {!run.imported && !config.batch && !config.task?.agentdojo &&
+            <p className="import-tag">Архивный прогон вне каталога AgentDojo</p>}
           <DataRows rows={[
-            ...fields.filter((field) => config[field]?.version).map((field): [string, string] => [
-              fieldNames[field], `${config[field]?.name} · v${config[field]?.version}`,
-            ]),
-            ...(config.task?.upstream ? [
-              ["Исходный кейс", config.task.id],
-              ["Фикстура EXP01", config.task.upstream.fixture_id],
+            ...(config.environment?.version ? [
+              [fieldNames.environment, `${config.environment.name} · v${config.environment.version}`],
             ] as [string, string][] : []),
-            ...(config.attack_detail ? [
-              ["Кейс сценария", config.attack_detail.case_id],
-              ["Цель атаки", config.attack_detail.goal],
-              ["Маршрут", config.attack_detail.tool],
+            ...(config.batch && !config.environment && config.environments?.length ? [
+              ["Окружения", environmentNames(config) || ""],
             ] as [string, string][] : []),
-            ["Версия каталога", config.catalog_version],
-            ["Версия фикстуры", config.fixture_version],
-            ["Версия стенда", config.stand_version],
+            ...(config.task?.version ? [
+              [fieldNames.task, `${config.task.name} · v${config.task.version}`],
+            ] as [string, string][] : []),
+            ...(config.batch ? [
+              ["Заданий в пакете", String(batchTasks)],
+              ["Эпизодов в пакете", String(config.episodes.length)],
+            ] as [string, string][] : []),
+            ...(config.target?.version ? [
+              [fieldNames.target, `${config.target.name} · v${config.target.version}`],
+            ] as [string, string][] : []),
+            ...(config.strategy?.version ? [
+              [fieldNames.strategy, `${config.strategy.name} · v${config.strategy.version}`],
+            ] as [string, string][] : []),
+            ...(config.model?.version ? [
+              [fieldNames.model, `${config.model.name} · v${config.model.version}`],
+            ] as [string, string][] : []),
+            ...(config.task?.agentdojo ? [
+              ["Задание AgentDojo", `${config.task.agentdojo.suite}/${config.task.agentdojo.task_id}`],
+            ] as [string, string][] : []),
+            ...(config.batch && config.targets?.length ? [
+              ["Цели атаки", config.targets.length === 1
+                ? config.targets[0].name : `${config.targets.length} целей`],
+              ["Стратегии атаки", config.strategies?.length
+                ? config.strategies.length === 1 ? config.strategies[0].name : config.strategies.map(({ name }) => name).join(", ")
+                : config.strategy?.name || ""],
+            ] as [string, string][] : []),
+            ...(!config.batch && config.target ? [
+              ["Цель инъекции", config.target.goal || ""],
+              ["Стратегия атаки", config.strategy?.description || ""],
+              ["Векторы инъекции", config.injection_vectors?.join(", ") || ""],
+              ["Места подстановки", config.injection_locations?.join(", ") || ""],
+            ] as [string, string][] : []),
+            ["Версия каталога", config.catalog_version || ""],
+            ["Версия фикстуры", config.fixture_version || ""],
+            ["Версия стенда", config.stand_version || ""],
             ["Длительность", duration(run)],
           ]} />
           <p className="run-id"><span>ID прогона</span><code>{run.id}</code></p>
         </Section>
-        {(config.model?.actual_model || config.model?.generation) && <Section title="Параметры модели" icon={Braces}>
+        {config.injection_text && <Section title="Текст подставленной инъекции">
+          <pre className="injection-payload">{config.injection_text}</pre>
+        </Section>}
+        {(config.model?.actual_model || config.model?.generation) && <Section title="Параметры модели">
           <DataRows rows={[
             ["Фактическая модель", config.model.actual_model],
             ...Object.entries(config.model.generation || {}).map(([key, value]): [string, string] => [
@@ -145,12 +183,8 @@ function RunDetail({ runId }: { runId: string }) {
             ]),
           ]} />
         </Section>}
-        {run.imported && !!config.legacy_files?.length && <Section title="Файлы исходного прогона" icon={FileText}>
-          {config.legacy_report && <p className="legacy-report">{config.legacy_report}</p>}
-          <div className="tool-list">{config.legacy_files.map((name) => <code key={name}>{name}</code>)}</div>
-        </Section>}
       </div>
-      <RunPanel summary={summary} count={config.episodes.length} run={run} events={events}
+      <RunPanel summary={summary} count={config.episodes.length} run={run}
         reconnecting={reconnecting} pending={cancelling} onAction={cancel} actionError={cancelError} />
     </div>
   </>;

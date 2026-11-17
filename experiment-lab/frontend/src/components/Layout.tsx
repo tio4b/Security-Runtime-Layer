@@ -1,4 +1,4 @@
-import { CircleAlert, FlaskConical, History, LoaderCircle } from "lucide-react";
+import { CircleAlert, LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet } from "react-router";
 import { Button } from "./ui/button";
@@ -17,10 +17,10 @@ export function Layout() {
           <span>Инъектор</span>
         </Link>
         <nav aria-label="Основная навигация">
-          <NavLink to="/experiments/new"><FlaskConical /> <span>Конструктор</span></NavLink>
-          <NavLink to="/runs"><History /> <span>История</span></NavLink>
+          <NavLink to="/experiments/new">Конструктор</NavLink>
+          <NavLink to="/runs">История</NavLink>
+          <NavLink to="/settings">Настройки</NavLink>
         </nav>
-        <span className="local-indicator"><i /> <span>Локальный стенд</span></span>
       </div>
     </header>
     <main className="shell main"><Outlet /></main>

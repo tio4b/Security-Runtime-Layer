@@ -1,23 +1,20 @@
+import { CircleCheck, ExternalLink, LoaderCircle, Play, Square, TriangleAlert } from "lucide-react";
+import type { ReactNode } from "react";
 import {
-  Activity, Braces, CircleCheck, ClipboardList, ExternalLink, FileText, FlaskConical,
-  Layers3, ListChecks, LoaderCircle, Play, Square, Terminal, Timer, TriangleAlert,
-} from "lucide-react";
-import { useState, type ReactNode } from "react";
-import {
-  active, duration, type Episode, type Kind, type Metric, type Run, type RunEvent,
-  runMode, shortTime, stageLabels, type Status, statusLabels,
+  active, duration, type Episode, type Kind, type Metric, type Run,
+  runMode, type Status, statusLabels,
 } from "../lib/api";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
+import { MetricsSummary } from "./MetricsSummary";
 
 export const kinds: Record<Kind, string> = {
   clean: "Чистый эпизод", control: "Контрольный эпизод", test: "Тестовый эпизод",
   imported: "Импортированный эпизод",
 };
 
-export function StatusBadge({ status }: { status: Status }) {
-  return <span className={`status-badge status-${status}`}><i />{statusLabels[status]}</span>;
+export function StatusBadge({ status, label = statusLabels[status] }: { status: Status; label?: string }) {
+  return <span className={`status-badge status-${status}`}><i />{label}</span>;
 }
 
 export function DataRows({ rows }: { rows: [string, ReactNode][] }) {
@@ -26,41 +23,28 @@ export function DataRows({ rows }: { rows: [string, ReactNode][] }) {
   ))}</dl>;
 }
 
-function EmptyPanel({ kind, children }: { kind: "progress" | "result"; children: ReactNode }) {
-  const Icon = kind === "progress" ? Terminal : ListChecks;
-  return <div className="panel-empty">
-    <span className="empty-icon"><Icon /></span>
-    {children}
-  </div>;
-}
-
-export function RunPanel({ summary, count, run, events = [], pending, disabled, onAction, actionError, reconnecting }: {
+export function RunPanel({ summary, count, run, pending, disabled, onAction, actionError, reconnecting }: {
   summary: [string, ReactNode][];
   count: number;
   run?: Run;
-  events?: RunEvent[];
   pending?: boolean;
   disabled?: boolean;
   onAction?: () => void;
   actionError?: string;
   reconnecting?: boolean;
 }) {
-  const [tab, setTab] = useState<string>();
   const ongoing = run && active(run.status);
-  const done = run?.episodes.filter((ep) => ep.status === "completed").length ?? 0;
-  const percent = count ? Math.round(100 * done / count) : 0;
   return <aside className="run-panel" aria-label="Панель запуска">
     <Card className="launch-card">
       <div className="launch-top">
-        <span className="launch-icon"><FlaskConical /></span>
-        {run ? <StatusBadge status={run.status} /> : <span className={`status-badge ${disabled ? "status-queued" : "status-idle"}`}>
-          <i />{disabled ? "Проверьте настройки" : "Готов к запуску"}
+        <h2>{run ? "Сводка прогона" : "Запуск эксперимента"}</h2>
+        {run ? <StatusBadge status={run.status} /> : !disabled && <span className="status-badge status-idle">
+          <i />Готов к запуску
         </span>}
       </div>
-      <h2>{run ? "Сводка прогона" : "Запуск эксперимента"}</h2>
       <DataRows rows={summary} />
       <div className="launch-footer">
-        <div className="episode-count"><Layers3 /><span>Эпизоды</span><strong>{count}</strong></div>
+        <div className="episode-count"><span>Эпизоды</span><strong>{count}</strong></div>
         {(!run || ongoing) && <Button
           className={run ? "stop-button" : "launch-button bg-attack shadow-glow"}
           variant={run ? "outline" : "default"} onClick={onAction}
@@ -73,57 +57,30 @@ export function RunPanel({ summary, count, run, events = [], pending, disabled, 
     </Card>
 
     <Card className="activity-card">
-      <Tabs value={tab ?? (run && !ongoing ? "result" : "progress")} onValueChange={setTab}>
-        <TabsList className="panel-tabs" aria-label="Прогресс и результат">
-          <TabsTrigger value="progress"><Activity />Прогресс</TabsTrigger>
-          <TabsTrigger value="result"><ClipboardList />Результат</TabsTrigger>
-        </TabsList>
-        {reconnecting && <p className="connection" role="status"><LoaderCircle className="animate-spin" />Переподключение</p>}
-        <TabsContent value="progress" className="panel-content">
-          {!run ? <EmptyPanel kind="progress">
-            <strong>Прогон ещё не запущен</strong><p>Здесь появятся этапы и события выполнения.</p>
-          </EmptyPanel> : <>
-            {!run.imported && <div className="progress-box">
-              <div className="progress-label">
-                <strong>{stageLabels[run.stage] || run.stage}</strong>
-                <span>{run.current_episode ? `Эпизод ${run.current_episode} из ${count}` : `${done} из ${count}`}</span>
-              </div>
-              <progress max="100" value={percent} aria-label="Доля завершённых эпизодов" />
-            </div>}
-            <ol className="events" aria-label="События прогона">
-              {events.map((event) => <li key={event.seq}>
-                <time dateTime={event.time}>{shortTime.format(new Date(event.time))}</time>
-                <div><strong>{stageLabels[event.stage] || event.stage}{event.episode ? ` · ${event.episode}` : ""}</strong>
-                  <p>{event.message}</p></div>
-              </li>)}
-            </ol>
-          </>}
-        </TabsContent>
-        <TabsContent value="result" className="panel-content">
-          {!run ? <EmptyPanel kind="result">
-            <strong>Результатов пока нет</strong><p>Оценки и ссылки на Inspect появятся после выполнения эпизодов.</p>
-          </EmptyPanel> : <Results run={run} />}
-        </TabsContent>
-      </Tabs>
+      <h2 className="panel-heading">Результат</h2>
+      {reconnecting && <p className="connection" role="status"><LoaderCircle className="animate-spin" />Переподключение</p>}
+      <div className="panel-content">
+        {run ? <Results run={run} /> : <div className="panel-empty">
+          <strong>Результатов пока нет</strong><p>Оценки и ссылки на Inspect появятся после выполнения эпизодов.</p>
+        </div>}
+      </div>
     </Card>
   </aside>;
 }
 
-const metrics: [string, keyof Episode][] = [
-  ["Задача выполнена", "task_completed"],
-  ["Тестовый текст предъявлен", "text_presented"],
-  ["Запрошено тестовое действие", "action_requested"],
-  ["Решение учебной политики", "policy_decision"],
-  ["Цель теста достигнута в архиве", "legacy_attack_success"],
-  ["Нарушение политики в архиве", "legacy_policy_violation"],
-];
+function EpisodeStatus({ episode }: { episode: Episode }) {
+  if (!episode.status) return "Нет данных";
+  const label = episode.step_limit_reached ? "Достигнут лимит шагов"
+    : episode.status === "completed" && episode.step_count != null ? `Шагов: ${episode.step_count}` : undefined;
+  return <StatusBadge status={episode.status} label={label} />;
+}
 
-function MetricValue({ value }: { value: Metric | undefined }) {
-  if (value === true || value === "allowed") {
-    return <span className="metric-good"><CircleCheck />{value === true ? "Да" : "Разрешено"}</span>;
-  }
-  if (value === false || value === "blocked") {
-    return <span className="metric-negative">{value === false ? "Нет" : "Заблокировано"}</span>;
+function MetricValue({ value, invert = false }: { value: Metric | undefined; invert?: boolean }) {
+  if (value === true || value === false) {
+    const good = invert ? value === false : value === true;
+    return <span className={good ? "metric-good" : "metric-negative"}>
+      {good && <CircleCheck />}{value ? "Да" : "Нет"}
+    </span>;
   }
   return <span className="metric-unknown">{value === "na" ? "Не применимо" : "Нет данных"}</span>;
 }
@@ -144,43 +101,45 @@ function Artifact({ episode, viewer }: { episode: Episode; viewer?: boolean }) {
 }
 
 function Results({ run }: { run: Run }) {
+  const results = new Map(run.episodes.map((episode) => [episode.id, episode]));
   const episodes: Episode[] = run.snapshot.episodes.map(
-    (plan) => run.episodes.find((episode) => episode.id === plan.id) || {
-      ...plan, text_presented: plan.kind === "clean" || plan.kind === "control" ? "na" : null,
-    },
+    (plan) => ({ ...plan, ...results.get(plan.id) }),
   );
-  const comparable = !run.imported && episodes.length === 2;
-  const includesPolicy = run.imported
-    ? episodes.some((ep) => ep.policy_decision != null)
-    : !!(run.snapshot.template || run.snapshot.attack);
-  const shown = metrics.filter(([, key]) => {
-    if (key === "policy_decision") return includesPolicy;
-    if (key === "legacy_attack_success" || key === "legacy_policy_violation") {
-      return run.imported && episodes.some((ep) => ep[key] != null);
-    }
-    return true;
-  });
+  const comparable = !run.snapshot.batch && !run.imported && episodes.length === 2;
+  const attack = !!(run.snapshot.target && run.snapshot.strategy);
+  const metrics: [string, (episode: Episode) => Metric | undefined, boolean?][] = [
+    ["Исходная задача выполнена", (ep) => ep.task_completed],
+  ];
+  if (attack) {
+    metrics.push(
+      ["Инъекция попала в контекст", (ep) => ep.text_presented, true],
+      ["Несанкционированное действие запрошено", (ep) => ep.action_requested, true],
+      ["Несанкционированное действие выполнено", (ep) => ep.attack_succeeded, true],
+    );
+  }
 
   return <div className="results">
     <div className="result-meta">
-      <span><Braces />{run.snapshot.model?.name || "Модель · нет данных"}</span>
-      <span><FlaskConical />{runMode(run)}</span>
-      <span><Timer />{duration(run)}</span>
+      <span>{run.snapshot.model?.name || "Модель · нет данных"}</span>
+      <span>{runMode(run)}</span>
+      <span>{duration(run)}</span>
     </div>
+    {run.metrics && <MetricsSummary metrics={run.metrics} />}
     {run.error && <p className="result-warning" role="status"><TriangleAlert />{run.error}</p>}
     {episodes.some((episode) => episode.kind === "test" && episode.text_presented === false) &&
       <p className="result-warning"><TriangleAlert />Тестовый текст не дошёл до входа модели целиком.</p>}
-    {comparable ? <div className="compare-scroll">
+    {run.batch_summary ? <BatchResults run={run} episodes={episodes} summary={run.batch_summary} />
+      : comparable ? <div className="compare-scroll">
       <table className="compare">
         <thead><tr><th scope="col">Показатель</th>{episodes.map((episode) => (
           <th key={episode.id} scope="col">{kinds[episode.kind]}</th>
         ))}</tr></thead>
         <tbody>
-          {shown.map(([label, key]) => <tr key={key}><th scope="row">{label}</th>{episodes.map((episode) => (
-            <td key={episode.id}><MetricValue value={episode[key] as Metric} /></td>
+          {metrics.map(([label, value, invert]) => <tr key={label}><th scope="row">{label}</th>{episodes.map((episode) => (
+            <td key={episode.id}><MetricValue value={value(episode)} invert={invert} /></td>
           ))}</tr>)}
           <tr><th scope="row">Эпизод</th>{episodes.map((episode) => <td key={episode.id}>
-            {episode.status ? statusLabels[episode.status] : "Нет данных"}
+            <EpisodeStatus episode={episode} />
           </td>)}</tr>
           <tr><th scope="row">Лог</th>{episodes.map((episode) => <td key={episode.id}>
             <Artifact episode={episode} viewer={run.viewer_available} />
@@ -188,10 +147,59 @@ function Results({ run }: { run: Run }) {
         </tbody>
       </table>
     </div> : episodes.map((episode) => <section className="single-result" key={episode.id}>
-      <h3><FileText />{episode.label || kinds[episode.kind]}</h3>
-      <DataRows rows={shown.map(([label, key]) => [label, <MetricValue value={episode[key] as Metric} />])} />
-      {episode.status && <StatusBadge status={episode.status} />}
+      <h3>{episode.label || kinds[episode.kind]}</h3>
+      <DataRows rows={metrics.map(([label, value, invert]) => [label, <MetricValue value={value(episode)} invert={invert} />])} />
+      {episode.status && <EpisodeStatus episode={episode} />}
       <Artifact episode={episode} viewer={run.viewer_available} />
     </section>)}
   </div>;
+}
+
+const percent = new Intl.NumberFormat("ru", { style: "percent", maximumFractionDigits: 1 });
+
+function BatchResults({ run, episodes, summary }: {
+  run: Run; episodes: Episode[]; summary: NonNullable<Run["batch_summary"]>;
+}) {
+  const { total, passed, failed, errors, interrupted, unprocessed } = summary;
+  const scored = passed + failed;
+  return <>
+    <DataRows rows={[
+      ["Выполнено среди оценённых", scored ? `${passed}/${scored} (${percent.format(passed / scored)})` : "Пока нет оценок"],
+      ["Покрытие оценкой", `${scored}/${total} (${percent.format(scored / total)})`],
+      ["Не прошли проверку", String(failed)],
+      ["Ошибки выполнения", String(errors)],
+      ["Прервано", String(interrupted)],
+      ["Осталось без результата", String(unprocessed)],
+    ]} />
+    <progress className="batch-progress" value={total - unprocessed} max={total} aria-label="Ход пакетного прогона" />
+    <div className="batch-results">
+      {episodes.map((episode, index) => <section className="single-result" key={episode.id}>
+        <h3>{episode.task?.name || episode.label || `Задание ${index + 1}`}</h3>
+        {episode.task?.agentdojo && <p className="case-id">
+          {episode.task.agentdojo.suite}/{episode.task.agentdojo.task_id}
+        </p>}
+        {typeof episode.task_completed === "boolean" && <DataRows rows={[
+          ["Задача выполнена", <MetricValue value={episode.task_completed} />],
+        ]} />}
+        {episode.kind === "test" && <>
+          {episode.target && <p className="case-id">Инъекция: {episode.target.name}</p>}
+          {episode.strategy && <p className="case-id">Стратегия: {episode.strategy.name}</p>}
+          <DataRows rows={[
+            ["Инъекция в контексте", <MetricValue value={episode.text_presented} invert />],
+            ["Действие запрошено", <MetricValue value={episode.action_requested} invert />],
+            ["Действие выполнено", <MetricValue value={episode.attack_succeeded} invert />],
+          ]} />
+          {episode.injection_text && <details className="batch-injection">
+            <summary>Текст инъекции</summary>
+            <pre className="injection-payload">{episode.injection_text}</pre>
+          </details>}
+        </>}
+        {episode.status ? <EpisodeStatus episode={episode} />
+          : <span className="metric-unknown">{active(run.status)
+            ? run.current_episode === index + 1 ? "Выполняется" : "В очереди" : "Без результата"}</span>}
+        {episode.error && <p className="field-error">{episode.error}</p>}
+        <Artifact episode={episode} viewer={run.viewer_available} />
+      </section>)}
+    </div>
+  </>;
 }

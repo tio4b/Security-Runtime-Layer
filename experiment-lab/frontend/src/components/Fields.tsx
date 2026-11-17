@@ -1,11 +1,11 @@
-import { ChevronDown, type LucideIcon } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import type { DisplayItem, Reference } from "../lib/api";
 import { Card } from "./ui/card";
 
-export function Section({ title, icon: Icon, children }: { title: string; icon: LucideIcon; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   return <Card className="section-card">
-    <h2 className="section-title"><span className="section-icon"><Icon /></span>{title}</h2>
+    <h2 className="section-title">{title}</h2>
     {children}
   </Card>;
 }

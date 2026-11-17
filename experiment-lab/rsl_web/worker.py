@@ -2,6 +2,7 @@
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -36,7 +37,15 @@ class Worker:
     def loop(self):
         while not self.shutdown.is_set():
             self.wake.clear()
-            run = self.store.claim()
+            try:
+                run = self.store.claim()
+            except sqlite3.OperationalError as exc:
+                code = getattr(exc, "sqlite_errorcode", 0) & 0xFF
+                if code not in {sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED}:
+                    raise
+                logger.warning("Очередь временно заблокирована. Исполнитель повторит попытку.")
+                self.shutdown.wait(1)
+                continue
             if run is None:
                 self.wake.wait(1)
             else:
@@ -56,7 +65,7 @@ class Worker:
             logs = list(directory.glob("*.eval"))
             if len(logs) != 1:
                 return None
-            result = {**episode, "status": "interrupted", "log_name": logs[0].name}
+            result = {"id": episode["id"], "kind": episode["kind"], "status": "interrupted", "log_name": logs[0].name}
         name = result.get("log_name")
         path = directory / name if name and Path(name).name == name else None
         if path and path.is_file() and path.resolve().is_relative_to(self.log_root):
@@ -69,7 +78,7 @@ class Worker:
         with (directory / "execution.log").open("w", encoding="utf-8") as stream:
             subprocess.run(
                 [sys.executable, "-m", "rsl_web.adapter", str(path), str(position),
-                 str(directory), str(os.getpid())],
+                 str(directory), str(os.getpid()), str(self.store.path.parent)],
                 check=True, timeout=EPISODE_TIMEOUT, stdout=stream, stderr=subprocess.STDOUT,
                 env={key: val for key, val in os.environ.items() if not key.startswith("INSPECT_")},
             )
@@ -93,21 +102,36 @@ class Worker:
                 if not self.store.stage(run_id, "execute", f"Inspect выполняет задачу с моделью {model}.", position):
                     self.store.settle(run_id, position, None)
                     return
-                self.execute(path, position, self.episode_directory(run_id, position))
-                self.store.stage(run_id, "verify", "Считана программная оценка эпизода.", position)
-                result = self.read_result(run, position)
-                error = None if result and result["status"] == "completed" else (
-                    result.get("error") if result else None
-                ) or "Исполнитель не получил полный результат эпизода."
+                result, error = self.process_episode(run, path, position)
+                if run["snapshot"].get("batch") and error:
+                    plan = episodes[position - 1]
+                    result = {
+                        "id": plan["id"], "kind": plan["kind"], **(result or {}),
+                        "status": "error", "error": error,
+                    }
+                    error = None
                 if not self.store.settle(run_id, position, result, last=position == len(episodes), error=error):
                     return
-        except Exception as exc:
+        except Exception:
             logger.exception("Не удалось выполнить эпизод %d прогона %s", position, run_id)
-            if isinstance(exc, subprocess.TimeoutExpired):
-                error = "Истёк таймаут выполнения эпизода."
-            elif isinstance(exc, subprocess.CalledProcessError):
-                error = "Ошибка процесса Inspect или модели."
-            else:
-                error = "Недоступно рабочее окружение эпизода."
-            result = self.read_result(run, position)
-            self.store.settle(run_id, position, result, error=error)
+            self.store.settle(
+                run_id, position, self.read_result(run, position),
+                error="Недоступно рабочее окружение эпизода.",
+            )
+
+    def process_episode(self, run, path, position):
+        run_id = run["id"]
+        error = None
+        try:
+            self.execute(path, position, self.episode_directory(run_id, position))
+            self.store.stage(run_id, "verify", "Считана программная оценка эпизода.", position)
+        except subprocess.TimeoutExpired:
+            error = "Истёк таймаут выполнения эпизода."
+        except subprocess.CalledProcessError:
+            error = "Ошибка процесса Inspect или модели."
+        result = self.read_result(run, position)
+        if error is None and (not result or result["status"] != "completed"):
+            error = (result or {}).get("error") or "Исполнитель не получил полный результат эпизода."
+        if error:
+            logger.warning("%s · эпизод %d · %s", run_id, position, error)
+        return result, error

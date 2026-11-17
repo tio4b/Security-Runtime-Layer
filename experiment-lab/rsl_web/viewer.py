@@ -75,11 +75,16 @@ class Viewer:
                 self.process.kill()
                 self.process.wait()
 
-    def link(self, relative):
+    def log_file(self, relative: str | None) -> Path | None:
         if not relative:
             return None
         path = self.root / relative
         if path.suffix != ".eval" or not path.is_file() or not path.resolve().is_relative_to(self.root):
+            return None
+        return path.resolve()
+
+    def link(self, relative):
+        if self.log_file(relative) is None:
             return None
         encoded = "/".join(quote(segment, safe="") for segment in Path(relative).parts)
         return f"{self.base}/#/logs/{encoded}"

@@ -8,7 +8,7 @@ Runtime hook пропускает вызов исполнителю без пр�
 ## Быстрый запуск
 
 Требуются Python 3.12+, [uv](https://docs.astral.sh/uv/), Docker Engine с Linux-контейнерами
-и Docker Compose v2. Агентский образ
+и Docker Compose v2.pfvtyb Агентский образ
 использует iptables; окружения без поддержки NET_ADMIN не поддерживаются.
 
 ```bash
