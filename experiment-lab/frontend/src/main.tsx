@@ -10,6 +10,8 @@ import { ErrorState, Layout } from "./components/Layout";
 import { HistoryPage } from "./HistoryPage";
 import { RunPage } from "./RunPage";
 import { SettingsPage } from "./SettingsPage";
+import { ReportingPage } from "./reporting/ReportingPage";
+import { ReportingRunPage } from "./reporting/ReportingRunPage";
 
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
@@ -21,6 +23,8 @@ createRoot(document.getElementById("root")!).render(
         <Route path="runs" element={<HistoryPage />} />
         <Route path="runs/:runId" element={<RunPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="reporting" element={<ReportingPage />} />
+        <Route path="reporting/runs/:runId" element={<ReportingRunPage />} />
         <Route path="*" element={<ErrorState>Страница не найдена. <Link to="/experiments/new">К конструктору</Link></ErrorState>} />
       </Route>
     </Routes>

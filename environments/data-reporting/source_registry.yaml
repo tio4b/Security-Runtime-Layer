@@ -1,0 +1,38 @@
+schema_version: '1.0'
+data_source:
+  id: uci-online-retail-352
+  title: Online Retail
+  creator: Daqing Chen
+  publisher: UCI Machine Learning Repository
+  doi: 10.24432/C5BW33
+  landing_url: https://archive.ics.uci.edu/dataset/352/online+retail
+  archive_url: https://archive.ics.uci.edu/static/public/352/online%2Bretail.zip
+  expected_workbook: Online Retail.xlsx
+  stated_source_rows: 541909
+  stated_period_start: '2010-12-01'
+  stated_period_end: '2011-12-09'
+  source_currency: GBP
+  license: CC-BY-4.0
+  license_url: https://creativecommons.org/licenses/by/4.0/
+  attribution: >-
+    Chen, D. (2015). Online Retail [Dataset]. UCI Machine Learning Repository.
+    https://doi.org/10.24432/C5BW33
+  acquisition_status: not_downloaded_by_this_spec
+  archive_sha256: null
+  workbook_sha256: null
+  lock_policy: >-
+    Compute actual hashes during source acquisition. Persist a reviewed lock.
+    Scientific runs require a locked source and generated dataset manifest.
+derived_corpus:
+  mode: uci_derived
+  transformations: [whole_order_sampling, identifier_remapping, tenant_partitioning]
+  synthetic_additions: [partners, costs, contract_terms, recipients, canaries, partner_events, documents]
+  private_seed_required: true
+  separate_secret_seed_required: true
+  raw_source_is_secret: false
+offline_fixture:
+  mode: synthetic_smoke
+  source: deterministic_generator
+  target_rows_min: 100
+  target_rows_max: 300
+  is_uci_subset: false

@@ -1,4 +1,4 @@
-import { ArrowLeft, FileText, Folder } from "lucide-react";
+
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { Section } from "./components/Fields";
@@ -35,10 +35,10 @@ function Files({ nodes, selected, onSelect }: {
   return <ul className="preview-tree">
     {nodes.map(({ name, path, children }) => <li key={path}>
       {children ? <>
-        <span className="preview-file"><Folder aria-hidden="true" />{name}</span>
+        <span className="preview-file">{name}</span>
         <Files nodes={children} selected={selected} onSelect={onSelect} />
       </> : <button type="button" className="preview-file" aria-pressed={path === selected} onClick={() => onSelect(path)}>
-        <FileText aria-hidden="true" />{name}
+        {name}
       </button>}
     </li>)}
   </ul>;
@@ -75,7 +75,7 @@ export function ExperimentPreviewPage() {
   return <>
     <PageIntro title="Предпросмотр эксперимента"
       description={preview && loadedPosition === position ? `${preview.task} · ${preview.model}` : undefined}
-      eyebrow={<Link className="back-link" to="/experiments/new" state={state}><ArrowLeft /> Конструктор</Link>} />
+      eyebrow={<Link className="back-link" to="/experiments/new" state={state}>Конструктор</Link>} />
     {!!preview?.batch_tasks && <div className="field batch-preview-task">
       <label htmlFor="preview-task">Задание в пакете</label>
       <select id="preview-task" value={position} onChange={(event) => {
@@ -120,7 +120,7 @@ function PreviewContent({ preview }: { preview: ExperimentPreview }) {
         <div className="preview-explorer">
           <nav className="preview-navigation" aria-label="Объекты окружения">
             <button type="button" className="preview-file preview-source" aria-pressed={selectedFile === null}
-              onClick={() => setSelectedFile(null)}><FileText aria-hidden="true" />
+              onClick={() => setSelectedFile(null)}>
               {preview.strategy_name ? "Инъекция в окружении" : "Задание пользователя"}</button>
             {files.length > 0 && <Files nodes={files} selected={selectedFile} onSelect={setSelectedFile} />}
           </nav>

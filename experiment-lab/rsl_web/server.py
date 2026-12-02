@@ -3,6 +3,7 @@
 import fcntl
 from contextlib import asynccontextmanager
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, Header, Query, Request, Response
@@ -19,6 +20,10 @@ from .episode_result import STEP_LIMIT_ERROR, step_count
 from .metrics import logged_usage, summarize_metrics
 from .openrouter_models import ModelLink, ModelRegistrationError, lookup_model
 from .provider_settings import ProviderKeyInput, read_saved_key, save_key
+from .reporting.routes import install_routes as install_reporting_routes
+from .reporting.runtime import Runtime as ReportingRuntime
+from .reporting.storage import Store as ReportingStore
+from .reporting.worker import Worker as ReportingWorker
 from .storage import STORE_FILENAME, RequestConflict, RunMissing, Store
 from .viewer import Viewer
 from .worker import Worker
@@ -32,7 +37,8 @@ def model_metadata(model: dict) -> dict:
     return {key: value for key, value in model.items() if key != "generation"}
 
 
-def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_type=Worker):
+def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_type=Worker,
+               reporting_runtime_type=ReportingRuntime):
     data = data.resolve()
     log_root, run_root = data / "inspect", data / "runs"
 
@@ -49,19 +55,33 @@ def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_typ
             app.state.store = store = Store(data / STORE_FILENAME)
             app.state.viewer = viewer = Viewer(log_root, view_port)
             app.state.worker = worker = worker_type(store, run_root, log_root)
+            reporting_store = ReportingStore(data / "reporting" / "lab.sqlite3")
+            reporting_runtime = reporting_runtime_type(data / "reporting", log_root)
+            reporting_worker = ReportingWorker(
+                reporting_store, reporting_runtime, lambda: read_saved_key(data) or openrouter_key(),
+            )
+            app.state.reporting = SimpleNamespace(
+                store=reporting_store, runtime=reporting_runtime, worker=reporting_worker, viewer=viewer,
+                models=lambda: public_catalog(
+                    clean_key_configured=bool(read_saved_key(data)), registered_models=store.openrouter_models(),
+                )["model"],
+            )
             try:
                 if start_view:
                     viewer.start()
                 worker.start()
+                reporting_worker.start()
                 try:
                     yield
                 finally:
+                    reporting_worker.stop()
                     worker.stop()
             finally:
                 viewer.stop()
 
     app = FastAPI(title="Runtime Security Layer", lifespan=lifespan, docs_url=None, redoc_url=None)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+    install_reporting_routes(app)
 
     @app.middleware("http")
     async def local_mutations(request: Request, call_next):
@@ -232,6 +252,8 @@ def create_app(data: Path, ui: Path, view_port: int, start_view=True, worker_typ
     @app.get("/settings")
     @app.get("/runs")
     @app.get("/runs/{_run_id}")
+    @app.get("/reporting")
+    @app.get("/reporting/runs/{_run_id}")
     def frontend(_run_id: str | None = None):
         page = ui / "index.html"
         if not page.is_file():

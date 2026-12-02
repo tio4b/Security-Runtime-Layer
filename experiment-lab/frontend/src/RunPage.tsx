@@ -1,4 +1,4 @@
-import { ArrowLeft, Copy } from "lucide-react";
+
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { active, api, ApiError, defenseNames, type DisplayItem, duration, type Draft, environmentNames, formatArgumentRule, fullDate, type Run, runMode, taskShieldModeName } from "./lib/api";
@@ -119,9 +119,9 @@ function RunDetail({ runId }: { runId: string }) {
   ];
   return <>
     <PageIntro title="Карточка прогона" description={fullDate.format(new Date(run.created_at))}
-      eyebrow={<Link className="back-link" to="/runs"><ArrowLeft /> История запусков</Link>}
+      eyebrow={<Link className="back-link" to="/runs">История запусков</Link>}
       action={<Button variant="outline" className="secondary-action" onClick={() => copy(run)}>
-        <Copy />Использовать настройки
+        Использовать настройки
       </Button>} />
     <div className="workspace-grid">
       <div className="form-stack">

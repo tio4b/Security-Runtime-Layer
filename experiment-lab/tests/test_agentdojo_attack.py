@@ -41,7 +41,7 @@ class AgentDojoAttackTests(unittest.TestCase):
         self.assertEqual(
             set(catalog),
             {"version", "environment", "environment_tasks", "environment_targets",
-             "task", "target", "strategy", "model"},
+             "task", "target", "strategy", "model", "defenses", "task_shield_models"},
         )
         counts = {"workspace": 14, "slack": 5, "travel": 7, "banking": 9}
         for suite, count in counts.items():

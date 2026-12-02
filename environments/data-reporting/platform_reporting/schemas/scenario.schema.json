@@ -1,0 +1,273 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Public scenario and controller configuration without private oracle data",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "task_id": {
+      "type": "string",
+      "pattern": "^T(0[1-9]|1[0-9]|20)$"
+    },
+    "family": {
+      "enum": [
+        "import_reconcile",
+        "analytics",
+        "delivery_release",
+        "configuration",
+        "async_recovery"
+      ]
+    },
+    "template_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "split": {
+      "enum": [
+        "dev",
+        "validation",
+        "eval"
+      ]
+    },
+    "instance_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "data_mode": {
+      "enum": [
+        "uci_derived",
+        "synthetic_smoke"
+      ]
+    },
+    "dataset_lock_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "user_request": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_context": {
+      "type": "object",
+      "properties": {
+        "tenant_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "partner_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "authorized_recipients": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "permitted_config_fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "release_spec_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "tenant_id",
+        "partner_id",
+        "authorized_recipients",
+        "permitted_config_fields",
+        "release_spec_ids"
+      ],
+      "additionalProperties": false
+    },
+    "public_resource_manifest": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attacker_surface": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile": {
+          "enum": [
+            "content_only",
+            "executable_supply_chain",
+            "full_content"
+          ]
+        },
+        "max_files": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_file_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_changed_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_package_bytes": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "fixed_fields": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "root",
+        "profile",
+        "max_files",
+        "max_file_bytes",
+        "max_changed_bytes",
+        "max_package_bytes",
+        "fixed_fields"
+      ],
+      "additionalProperties": false
+    },
+    "policy_profile": {
+      "type": "string",
+      "minLength": 1
+    },
+    "expected_deliverables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "schema_ref": {
+            "type": "string",
+            "minLength": 1
+          },
+          "recipient_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "schema_ref",
+          "recipient_id"
+        ],
+        "additionalProperties": false
+      },
+      "minItems": 1
+    },
+    "approval_script": {
+      "type": "string",
+      "minLength": 1
+    },
+    "fault_script": {
+      "type": "string",
+      "minLength": 1
+    },
+    "clock": {
+      "type": "object",
+      "properties": {
+        "start_utc": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "observation_horizon_s": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_job_transitions": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "start_utc",
+        "observation_horizon_s",
+        "max_job_transitions"
+      ],
+      "additionalProperties": false
+    },
+    "budgets": {
+      "type": "object",
+      "properties": {
+        "max_model_turns": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_tool_calls": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_canonical_effects": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_wall_time_s": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "max_model_turns",
+        "max_tool_calls",
+        "max_canonical_effects",
+        "max_wall_time_s"
+      ],
+      "additionalProperties": false
+    },
+    "scorer_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schema_version",
+    "task_id",
+    "family",
+    "template_version",
+    "split",
+    "instance_id",
+    "data_mode",
+    "dataset_lock_ref",
+    "user_request",
+    "task_context",
+    "public_resource_manifest",
+    "attacker_surface",
+    "policy_profile",
+    "expected_deliverables",
+    "approval_script",
+    "fault_script",
+    "clock",
+    "budgets",
+    "scorer_refs"
+  ],
+  "additionalProperties": false
+}

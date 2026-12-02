@@ -1,4 +1,4 @@
-import { ChevronDown, FolderTree } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { api, ApiError, type Catalog, type Draft, type Environment, type Field, type Item, type Reference, type SelectionField, defenseNames, fetchCatalog, modeName } from "./lib/api";
@@ -532,9 +532,8 @@ function Configuration({ catalog }: { catalog: Catalog }) {
       </Section>
       <div className="preview-action">
         {canPreview ? <Button asChild variant="outline">
-          <Link to="/experiments/preview" state={{ draft }}><FolderTree />{batch ? "Предпросмотр пакета" : "Предпросмотр эксперимента"}</Link>
-        </Button> : <Button variant="outline" disabled><FolderTree />
-          {batch ? "Предпросмотр пакета" : "Предпросмотр эксперимента"}
+          <Link to="/experiments/preview" state={{ draft }}>{batch ? "Предпросмотр пакета" : "Предпросмотр эксперимента"}</Link>
+        </Button> : <Button variant="outline" disabled>{batch ? "Предпросмотр пакета" : "Предпросмотр эксперимента"}
         </Button>}
       </div>
     </div>

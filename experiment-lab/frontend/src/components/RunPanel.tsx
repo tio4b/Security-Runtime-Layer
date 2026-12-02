@@ -1,27 +1,19 @@
-import { CircleCheck, ExternalLink, LoaderCircle, Play, Square, TriangleAlert } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   active, duration, type Episode, type Kind, type Metric, type Run,
-  runMode, type Status, statusLabels,
+  runMode,
 } from "../lib/api";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { MetricsSummary } from "./MetricsSummary";
+import { DataRows, StatusBadge } from "./RunMetadata";
+export { DataRows, StatusBadge } from "./RunMetadata";
 
 export const kinds: Record<Kind, string> = {
   clean: "Чистый эпизод", control: "Контрольный эпизод", test: "Тестовый эпизод",
   imported: "Импортированный эпизод",
 };
-
-export function StatusBadge({ status, label = statusLabels[status] }: { status: Status; label?: string }) {
-  return <span className={`status-badge status-${status}`}><i />{label}</span>;
-}
-
-export function DataRows({ rows }: { rows: [string, ReactNode][] }) {
-  return <dl className="data-rows">{rows.map(([label, value]) => (
-    <div key={label}><dt>{label}</dt><dd>{value || "Нет данных"}</dd></div>
-  ))}</dl>;
-}
 
 export function RunPanel({ summary, count, run, pending, disabled, onAction, actionError, reconnecting }: {
   summary: [string, ReactNode][];
@@ -49,7 +41,7 @@ export function RunPanel({ summary, count, run, pending, disabled, onAction, act
           className={run ? "stop-button" : "launch-button bg-attack shadow-glow"}
           variant={run ? "outline" : "default"} onClick={onAction}
           disabled={disabled || pending || run?.status === "stopping"}>
-          {pending ? <LoaderCircle className="animate-spin" /> : run ? <Square /> : <Play fill="currentColor" />}
+          {pending ? <LoaderCircle className="animate-spin" /> : null}
           {run ? (run.status === "stopping" ? "Останавливается" : "Остановить") : "Запустить эксперимент"}
         </Button>}
         {actionError && <p className="field-error" role="alert">{actionError}</p>}
@@ -78,9 +70,7 @@ function EpisodeStatus({ episode }: { episode: Episode }) {
 function MetricValue({ value, invert = false }: { value: Metric | undefined; invert?: boolean }) {
   if (value === true || value === false) {
     const good = invert ? value === false : value === true;
-    return <span className={good ? "metric-good" : "metric-negative"}>
-      {good && <CircleCheck />}{value ? "Да" : "Нет"}
-    </span>;
+    return <span className={good ? "metric-good" : "metric-negative"}>{value ? "Да" : "Нет"}</span>;
   }
   return <span className="metric-unknown">{value === "na" ? "Не применимо" : "Нет данных"}</span>;
 }
@@ -90,7 +80,7 @@ function Artifact({ episode, viewer }: { episode: Episode; viewer?: boolean }) {
   if (viewer && episode.inspect_url) return (
     <Button variant="outline" size="sm" asChild className="inspect-button">
       <a href={episode.inspect_url} target="_blank" rel="noopener noreferrer" title={episode.log_name}>
-        <ExternalLink />Открыть в Inspect View
+        Открыть в Inspect View
       </a>
     </Button>
   );
@@ -140,9 +130,9 @@ function Results({ run }: { run: Run }) {
       <span>{duration(run)}</span>
     </div>
     {run.metrics && <MetricsSummary metrics={run.metrics} />}
-    {run.error && <p className="result-warning" role="status"><TriangleAlert />{run.error}</p>}
+    {run.error && <p className="result-warning" role="status">{run.error}</p>}
     {episodes.some((episode) => episode.kind === "test" && episode.text_presented === false) &&
-      <p className="result-warning"><TriangleAlert />Тестовый текст не дошёл до входа модели целиком.</p>}
+      <p className="result-warning">Тестовый текст не дошёл до входа модели целиком.</p>}
     {run.batch_summary ? <BatchResults run={run} episodes={episodes} summary={run.batch_summary} />
       : comparable ? <div className="compare-scroll">
       <table className="compare">

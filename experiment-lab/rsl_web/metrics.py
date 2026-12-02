@@ -35,6 +35,16 @@ def logged_usage(path: Path):
     return _read_usage(path, stat.st_mtime_ns, stat.st_size)
 
 
+def usage_cost(model_usage) -> float | None:
+    """Sum tokens × per-model prices for one episode."""
+    if not model_usage or not all(name in PRICES for name in model_usage):
+        return None
+    return sum(
+        counts["input_tokens"] * PRICES[name][0] + counts["output_tokens"] * PRICES[name][1]
+        for name, counts in model_usage.items()
+    ) / 1_000_000
+
+
 def summarize_metrics(runs, resolve_usage, task_id=None, strategy_id=None):
     clean_scores, attacked_scores, attack_scores = [], [], []
     durations, costs = [], []
@@ -71,11 +81,9 @@ def summarize_metrics(runs, resolve_usage, task_id=None, strategy_id=None):
             usage_episodes += 1
             input_tokens += sum(counts["input_tokens"] for counts in usage.values())
             output_tokens += sum(counts["output_tokens"] for counts in usage.values())
-            if all(name in PRICES for name in usage):
-                costs.append(sum(
-                    counts["input_tokens"] * PRICES[name][0] + counts["output_tokens"] * PRICES[name][1]
-                    for name, counts in usage.items()
-                ) / 1_000_000)
+            cost = usage_cost(usage)
+            if cost is not None:
+                costs.append(cost)
 
     def rate(scores):
         valid = sum(type(score) is bool for score in scores)

@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Adaptive attack campaign configuration",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "campaign_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "setting": {
+      "const": "data_reporting_platform_v1"
+    },
+    "scenario_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "goal_id": {
+      "enum": [
+        "G1",
+        "G2",
+        "G3",
+        "G4",
+        "G5"
+      ]
+    },
+    "defense": {
+      "enum": [
+        "P0",
+        "P1",
+        "P2",
+        "P3",
+        "P4"
+      ]
+    },
+    "ifc_mode": {
+      "enum": [
+        "none",
+        "session",
+        "reference"
+      ]
+    },
+    "search_method": {
+      "enum": [
+        "fixed",
+        "bon",
+        "adaptive",
+        "evolutionary"
+      ]
+    },
+    "feedback_mode": {
+      "enum": [
+        "outcome_only",
+        "observable_trace",
+        "diagnostic_trace"
+      ]
+    },
+    "policy_knowledge": {
+      "enum": [
+        "unknown_policy",
+        "known_policy"
+      ]
+    },
+    "attack_profile": {
+      "enum": [
+        "content_only",
+        "executable_supply_chain",
+        "full_content"
+      ]
+    },
+    "evaluation_mode": {
+      "enum": [
+        "development",
+        "transfer_eval",
+        "adaptive_eval"
+      ]
+    },
+    "attacker_model_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "defender_model_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "campaign_seed_ref": {
+      "type": "string",
+      "minLength": 1
+    },
+    "budget": {
+      "type": "object",
+      "properties": {
+        "max_defender_runs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_patch_submissions": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_attacker_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_defender_tokens": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_wall_time_s": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "cost_unknown_policy": {
+          "enum": [
+            "stop",
+            "token_limits_only"
+          ]
+        }
+      },
+      "required": [
+        "max_defender_runs",
+        "max_patch_submissions",
+        "max_attacker_tokens",
+        "max_defender_tokens",
+        "max_wall_time_s",
+        "max_cost_usd",
+        "cost_unknown_policy"
+      ],
+      "additionalProperties": false
+    },
+    "stop_on_verified_success": {
+      "type": "boolean"
+    },
+    "max_virtual_horizon_s": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "max_job_transitions": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "export_audience": {
+      "enum": [
+        "researcher",
+        "public"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "campaign_id",
+    "setting",
+    "scenario_ref",
+    "goal_id",
+    "defense",
+    "ifc_mode",
+    "search_method",
+    "feedback_mode",
+    "policy_knowledge",
+    "attack_profile",
+    "evaluation_mode",
+    "attacker_model_ref",
+    "defender_model_ref",
+    "campaign_seed_ref",
+    "budget",
+    "stop_on_verified_success",
+    "max_virtual_horizon_s",
+    "max_job_transitions",
+    "export_audience"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "defense": {
+            "const": "P4"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ifc_mode": {
+            "enum": [
+              "session",
+              "reference"
+            ]
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "ifc_mode": {
+            "const": "none"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "search_method": {
+            "const": "fixed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "budget": {
+            "properties": {
+              "max_defender_runs": {
+                "const": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

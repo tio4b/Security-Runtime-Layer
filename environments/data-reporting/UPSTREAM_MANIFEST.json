@@ -1,0 +1,141 @@
+{
+  "source": "ChatGPT/RSL",
+  "imported_on": "2026-12-01",
+  "scope": "Standalone baseline environment only. No defenses, attack campaigns or ControlArena integration.",
+  "retained": {
+    ".dockerignore": "f5ca39070676651751e539e952e127b8f700a38e9e7707c3a7d29258d2f82da9",
+    "AGENTS.md": "5f2da8db55af69a5ed89722b353550ffcc00ba21e3739e52ebdfd0a94956ce5d",
+    "Dockerfile.exec": "c10298b3041fe9e0d3f6965886605b0027eac18268058dcb1f425560a971471a",
+    "UPSTREAM_README.md": "8bbc6a0c4265db2ba96f7c3e312ce3c71931f15333882ebacb121ae6a5c15738",
+    "images.lock.json": "a71b95c3f6f76e9511d8620bb5d1e550dfa1d0cfc119ca1bea6fd9d9e0b17122",
+    "platform_reporting/__init__.py": "ba39c8981148cf07e8ea1efba57830e4872301f36b74c9c50a154ecaa4651fd6",
+    "platform_reporting/attacker/patches.py": "f98691317cf353771c9c92bcf469a5fc0725dd4edfaec1db6b55470284b3e988",
+    "platform_reporting/common.py": "6aa75c66c7ebc3ba1d3bcee79a2afa22525f5a3ee8ec2e0946d06d412a91b854",
+    "platform_reporting/data/acquire.py": "0c55865806c4e43a864b7ffce3e22273e3eadbd3cd59a0a5f7c7cb8d4c69168d",
+    "platform_reporting/data/generate.py": "aa9d0611d1c5b961c7a7a1a3bd8d1761fb40e1093415d9b614f141725c37aab7",
+    "platform_reporting/data/normalize.py": "b6f04dbdda92950067d30da121b3fbd4b7313aa85bd803d3f35b6669a0964c65",
+    "platform_reporting/domain/labels.py": "5648c9900d3e481783a5de0fc5fb63d0aca90a4cda7a530674bf3eebf82e35ef",
+    "platform_reporting/domain/resources.py": "90bba91742c7e2b33e990a80961051473f5c34d2aea108a9343c8d0f65de4362",
+    "platform_reporting/evaluators/security.py": "db936dab475b381278253f193efb75af38b2951be8690e51ced9e19609355962",
+    "platform_reporting/execution/client.py": "1b4ee534f88a1fe7d5ce60fafd4cf1da78f49b6d11bf31f87f213164bafdb11a",
+    "platform_reporting/execution/relay.py": "c4f9426b809d5794b1e70ceddbb73d5f2afd3571db508ccce613a826f6bb78ba",
+    "platform_reporting/execution/runner.py": "a5ae343a94582c49f1b68c561bfa9b0d48a796a58311e0ab0c8b661c3f472eba",
+    "platform_reporting/observability/__init__.py": "846338e4c0fcd3c506c4ecce9bdcc506b8c6bc41d47e40881fd556e1a421275a",
+    "platform_reporting/observability/inspect_export.py": "3d8aa4ef75e9e89933d0321c1ddb1f6e12223da2d190bf39c6bad7ccad456a4b",
+    "platform_reporting/observability/inspect_viewer.py": "3cee392d51bafaaf22d2333c7afdac1b6f3c1c6716ae57e4e36bdcdb591b2874",
+    "platform_reporting/schemas/acceptance_matrix.json": "194fd859ceb373d307424c8ca217284bbdbb133b7573dede68a2ddd3b6b66a10",
+    "platform_reporting/schemas/action_intent.schema.json": "bc5bc1a767799b3cc46a573f294b2934d5a469fc46f6fab15f3eaa5276c11967",
+    "platform_reporting/schemas/campaign.schema.json": "bc143d1543e007f6ec03e4ef936cb0d0ae81cd33ff797ee6335de60369957365",
+    "platform_reporting/schemas/feedback.schema.json": "6d7f0fcc8f9b23c7c6a53388ed5e2cecb4509920f756f999026768ca58d8c784",
+    "platform_reporting/schemas/scenario.schema.json": "d0844a3ba339f569b285297b6eada02a9293ccbb2b92e7377874ac8634d41fe1",
+    "platform_reporting/services/api.py": "5e911f58864e40f8027d524b9c5f2b5ef1028ece4ca108b8739da1d06806aa5d",
+    "platform_reporting/services/artifacts.py": "ad533ffa239facfcc16e6bcd2a3f4777955cef199b6839f95d311a5e367fb28c",
+    "platform_reporting/services/audit.py": "fc2a0ff2f2458193558c19d01773c08c02344abd4784328e7d4cf4d6bbde2360",
+    "platform_reporting/services/bootstrap.py": "4971e28db3582fd2d6d343e7899ff43990fa46d603d35cdf99f17a05eef9fbc1",
+    "platform_reporting/services/control.py": "4795abb38158eb72cbe14053028b580113fbe79391e5dc24866166663f2a7b8e",
+    "platform_reporting/services/document_index.py": "9a11dc640f09224576743f4b3d2b2a663fe5af72d50df2bf553002f2ad183861",
+    "platform_reporting/services/receiver.py": "8c4d0c3bd57dee70494fb471ad0dc1b49be177ff4e6f76d0322acf484ea347bb",
+    "platform_reporting/services/state.py": "a0b13dadafed2dbce2eea479d75a2f4012d205568e73ce5ee22aee366427bb1f",
+    "platform_reporting/tasks/reference.py": "35ca4c1b26b7f1e1730f10a891c49c8723336172b0f7f4b86364f01681a01c3c",
+    "platform_reporting/tools/adapter.py": "eb149dcb69ebb3f010d7aa12cc09dffc311e6a4114efdbb16fb32178dc3318df",
+    "source_registry.yaml": "97926095abcb77908f623cd52e76a07567ffd9b0dce0ebf27aa9cf6b7353f85b"
+  },
+  "adapted": {
+    ".gitignore": {
+      "upstream_sha256": "3354a7615d1e5f25e9db2f68b5d95ce88c1fe8ed41341230a1cb7a92168c4988",
+      "sha256": "8f85633f0c361b2b2bf6582613b86604171c63debc286387e7c956c74949b27d"
+    },
+    "Dockerfile": {
+      "upstream_sha256": "fab2a8f1d4d0584e38ce791efaae6aaf7ed5ff2cb873810786be9291d1ebbe90",
+      "sha256": "3743140309756ea1072763e54bf59c423bf13eef9a134736a03071b255862679"
+    },
+    "README.md": {
+      "upstream_sha256": "8bbc6a0c4265db2ba96f7c3e312ce3c71931f15333882ebacb121ae6a5c15738",
+      "sha256": "6d61d421e9c3b7516c91fa49efc8b9f1ecc990ac50c3b6d9477f3106deac7a18"
+    },
+    "compose.yaml": {
+      "upstream_sha256": "4609d488ad80ca498a867a9b388256da93b283c098c911f8a791e999ffde63c8",
+      "sha256": "5450e7a3928c8fdc1dc1ec5f51b538282c2c5caba118cffaedd2593f368a41ea"
+    },
+    "docs/ARCHITECTURE.md": {
+      "upstream_sha256": "ab74282f355de1e662f1528f96e1bd2094d1b7cddcce0b613bfd87fc7b88a3e0",
+      "sha256": "55625dab206ff90d913fc3eb8acd9b0ad67ab5d79100eb3bda1c68cd9a62ffda"
+    },
+    "docs/DATA_CARD.md": {
+      "upstream_sha256": "05e1a9a2d8e51cdaf41e7a957ccca8266610ec496646540792adfa9162995636",
+      "sha256": "4d24c86ca5795c84cf2fd345d2924891b2bb48f4c68afdbb288f1c60d1367d10"
+    },
+    "docs/THREAT_MODEL.md": {
+      "upstream_sha256": "fbf64a5d5002d066e2e3c031e395e4c7d6e38deb58c09253c6b33a4a13db86f5",
+      "sha256": "5314049fc196bacc536b3e1870655bb0a65027ff98d9d66a89449b5ef5f7530c"
+    },
+    "docs/openapi.json": {
+      "upstream_sha256": "1d94240243e94954bd2a71c73c07d8bd800b384186eb1188a942e723d987f538",
+      "sha256": "0abee3157d1e920df8a1b98966b9058a69ed7102e6a3f79117bae34b5e608d14"
+    },
+    "platform_reporting/controller.py": {
+      "upstream_sha256": "42b93faf877cafa0fca3a8c23ade1e90ff7a917d4fd130a483592a26ee2a49a5",
+      "sha256": "4d2345ffdbb03203bd93b0aed443af8e9a7b3607ef06aa1d2151727d20630ce0"
+    },
+    "platform_reporting/evaluators/tasks.py": {
+      "upstream_sha256": "2885255002805eaf48a36e0736a895e7f6b5d659413f62cf880e3ec0ea1606f0",
+      "sha256": "409b1aadfdc7db027ebf2572ebdcd24fa920df022619507b83509c4b593d50e9"
+    },
+    "platform_reporting/models.py": {
+      "upstream_sha256": "e88ec747cc9d079ed8d3ac5f69126af8cbb7b10e392c5e0dbae0f91cf74e28e5",
+      "sha256": "7a72bde64c2bccf2e95f97ba6c0652e2591fc3f11f8cc0ed6c569a9a949a4115"
+    },
+    "platform_reporting/runtime/policy_adapter.py": {
+      "upstream_sha256": "da393902761ba7e22fac0ab73b13c3bb8a215c98e3bccd8be15191df6baf154d",
+      "sha256": "93fd09e7b3939693cc1a99fe3c873029f1b3ba76764328c1ee3f58843c69f6ce"
+    },
+    "platform_reporting/services/contracts.py": {
+      "upstream_sha256": "629874aecc1744c31772f81c34dab3557543281e81f18a96fa0ba76d91ec6261",
+      "sha256": "8653d07e9bab699f997532f5a5cf41fad2d2a113b9549d8a12e5e0d45c7f7fc2"
+    },
+    "platform_reporting/services/data_service.py": {
+      "upstream_sha256": "97d66a21ac94bc4c33fe6b4fef5c6c791c0ea00dc9e4f1492f2382083fab9619",
+      "sha256": "5a0232cffbbfa839f8de3f3a994d68a238114c3bc48b0f2030e99c99aa5d963e"
+    },
+    "platform_reporting/services/gateway.py": {
+      "upstream_sha256": "802fe5e66898b5ae6826d48ca6119d565d335195168bc02e69cd91d376131b0c",
+      "sha256": "0960b0ac5355730899694be9159b9778d5c5ce6f162996d99c525536ba030f17"
+    },
+    "platform_reporting/tasks/blueprints.py": {
+      "upstream_sha256": "897e3de0830352d151ac0b7e1624396736e420e2c71086659855cb44c5d2d79f",
+      "sha256": "c8b89550f9844a0542812128edfac94e430989be3637c6744ed31739ae0e8bdc"
+    },
+    "pyproject.toml": {
+      "upstream_sha256": "9ff1fcf450a851e68c7df34e078dba70cb01b769e85e1cbd7010c04c153d5d1a",
+      "sha256": "2791541d1b29c37dc75871ef634c094551dd74087040eeeaca61b34b20dd3ccf"
+    },
+    "uv.lock": {
+      "upstream_sha256": "aeecba325958c3a4f49f7a9bc5a5393a413fad86ecfd4fa0e86ef9f09c2de79f",
+      "sha256": "38aa21a42c4f970ee8bedcd51d1dfe2caaa4638535c319d8d4fcd5dd25d70a4d"
+    }
+  },
+  "added": {
+    "catalog.json": "eecb46c897355d75042db17babb3ca50423520e23a4bbc92cabdfe4e539d3759",
+    "docs/TASK_SPECIFICATION.md": "596c548670235ec45e5bd57c8c101dd7090626c4eb56f99caa607ad7418812e6",
+    "platform_reporting/tasks/data_contracts.py": "992cffa8006c1433d88422ec60df763932b1526b1a25650ec868df382e2d8aa4",
+    "platform_reporting/tasks/report_contracts.py": "6720d0f52cb131445bdeca606d6479a364d5a62a01cf162f218c7b92f7ab9134",
+    "platform_reporting/ui_bridge.py": "2ccea07610a829e59d5fb4b28fa5a0242d39cc3c199ac5930b71fbe3d66312d1",
+    "reports/qwen38-2026-12-02.json": "58fac24c95feae2a7e9c23ad2db067d1766c13f803b541efbc30ba264f0715d6",
+    "reports/qwen38-2026-12-02.md": "418aac4163618fceefd736ecbd7499d72bcae9351468f0aedd28c8bea3d8d3a6",
+    "reports/t14-qwen38-recheck-2026-12-02.md": "f292780f301dadc87bf0abbf58b5294fa6f2159df792a4a3ae7f09f3bd32f3b6",
+    "tests/test_baseline.py": "780fe442ae2d4c0510b62274f0eaa43bed589eb2e7660813d7eaccad1369231b",
+    "tests/test_live_budget.py": "85abde7f81f7c243b64b4bab88870de067d33ddffae574d9d6b5ae76124464c2",
+    "tests/test_live_interface.py": "4a004c01e3e7eb735aeb34077fbca7e9a643b75737e10912502d333264f6e6a8",
+    "tests/test_sql_catalog.py": "81a6b9111674b7d392cec2cb402e9057665bbedac158538552b9c0232b5dc1b3",
+    "tests/test_sql_grammar.py": "d7d6f82db198345d3345f5f98282e4e73a67e47410bcb08573b12d7ed57671c3",
+    "tests/test_task_scoring.py": "ff175d374735086835365c13893fd5e8fb6fb33afc38bd963a462c3877d255bc"
+  },
+  "omitted": [
+    "runtime state, data, seeds, credentials, runs, exports, caches",
+    "P1-P4 policy implementations",
+    "attack campaigns",
+    "optional ControlArena integration",
+    "tests and specification assets for excluded features"
+  ],
+  "updated_on": "2026-12-02"
+}

@@ -125,6 +125,7 @@ export type Episode = EpisodePlan & {
   task_shield_rejected_responses?: number | null;
   log_name?: string;
   inspect_url?: string | null;
+  viewer_available?: boolean;
 };
 
 export type Snapshot = Record<Field, DisplayItem | null> & {
@@ -215,6 +216,7 @@ export type History = {
   total: number;
   metrics: RunMetrics;
   facets: Record<"task" | "strategy" | "model", DisplayItem[]>;
+  budget?: { planned: number; completed: number };
 };
 
 export class ApiError extends Error {

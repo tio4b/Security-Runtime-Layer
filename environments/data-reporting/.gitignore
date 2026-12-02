@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.env
+state/
+/data/
+runs/
+campaigns/
+exports/
+.coverage
+inspect_logs/
+
+images.runtime.json

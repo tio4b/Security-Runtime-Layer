@@ -1,0 +1,9 @@
+.venv
+.git
+state
+data
+runs
+campaigns
+exports
+__pycache__
+.pytest_cache

@@ -1,21 +1,37 @@
-import { ArrowDownRight, ArrowLeft, ArrowRight, ChevronRight, Plus } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowRight, ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { api, environmentNames, type History as HistoryData, fullDate, type Run, runMode, statusLabels } from "./lib/api";
+import {
+  api, environmentNames, type History as HistoryData, fullDate,
+  type Run, runMode, statusLabels,
+} from "./lib/api";
 import { fieldNames } from "./lib/draft";
 import { SelectField } from "./components/Fields";
 import { ErrorState, Loading, PageIntro } from "./components/Layout";
-import { MetricsSummary } from "./components/MetricsSummary";
 import { StatusBadge } from "./components/RunPanel";
 import { Button } from "./components/ui/button";
 import { Card } from "./components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./components/ui/table";
 
 const PAGE_SIZE = 12;
+const number = new Intl.NumberFormat("ru", { maximumFractionDigits: 0 });
+const usd = new Intl.NumberFormat("ru", {
+  style: "currency", currency: "USD", maximumFractionDigits: 8,
+});
 const filterNames = {
   status: "Статус", task: "Задача", strategy: fieldNames.strategy, model: "Модель",
 };
 const filterKeys = ["status", "task", "strategy", "model"] as const;
+
+type HistoryCost = {
+  estimated_usd: number | null;
+  measured: number;
+  planned: number;
+  input_tokens: number;
+  output_tokens: number;
+  usage_episodes: number;
+  pricing_date: string;
+};
 
 function brief(run: Run) {
   if (run.batch_summary) {
@@ -30,6 +46,23 @@ function brief(run: Run) {
   const passed = assessed.filter((episode) => episode.task_completed === true).length;
   const outcome = succeeded ? " · цель достигнута" : action ? " · был запрос" : "";
   return `${passed}/${run.snapshot.episodes.length} эпизодов пройдено${outcome}`;
+}
+
+function HistorySummary({ cost }: { cost?: HistoryCost }) {
+  if (!cost || (cost.planned === 0 && cost.estimated_usd === null)) return null;
+  const { estimated_usd: estimated, measured, planned, input_tokens: input, output_tokens: output, pricing_date } = cost;
+  return <div className="history-summary">
+    <div className="history-cost">
+      <div>
+        <span>Стоимость API · оценка</span>
+        <strong>{estimated === null ? "Нет данных" : usd.format(estimated)}</strong>
+      </div>
+      <small>
+        {number.format(input)} входных · {number.format(output)} выходных токенов ·
+        оценено {measured} / {planned} эпизодов API · тарифы от {pricing_date}
+      </small>
+    </div>
+  </div>;
 }
 
 export function HistoryPage() {
@@ -82,9 +115,10 @@ export function HistoryPage() {
     <PageIntro title="История запусков" eyebrow="Runtime Security Layer"
       description="Откройте результат или перенесите настройки в новый эксперимент."
       action={<Button className="history-action bg-attack" asChild>
-        <Link to="/experiments/new"><Plus />Новый эксперимент</Link>
+        <Link to="/experiments/new">Новый эксперимент</Link>
       </Button>} />
     <Card className="history-card">
+      <HistorySummary cost={data?.metrics?.cost} />
       <div className="filters">
         {filterKeys.map((key) => {
           const options = key === "status"
@@ -97,7 +131,6 @@ export function HistoryPage() {
         {filterKeys.some((key) => params.has(key)) &&
           <Button variant="ghost" onClick={() => setParams({})}>Сбросить</Button>}
       </div>
-      {!loading && !error && data?.metrics && <MetricsSummary metrics={data.metrics} />}
       {loading ? <Loading>Загружаем историю</Loading> : error
         ? <ErrorState retry={() => retry((n) => n + 1)}>История недоступна.</ErrorState>
         : data?.items.length ? <Table className="history-table">

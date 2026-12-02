@@ -1,4 +1,4 @@
-import { CircleAlert, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link, NavLink, Outlet } from "react-router";
 import { Button } from "./ui/button";
@@ -8,16 +8,11 @@ export function Layout() {
     <header className="app-header">
       <div className="shell header-inner">
         <Link to="/experiments/new" className="brand">
-          <span className="brand-mark bg-attack shadow-glow">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" aria-hidden="true">
-              <path d="M4 12h9m0 0-3.5-3.5M13 12l-3.5 3.5" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx="18" cy="12" r="2.5" />
-            </svg>
-          </span>
           <span>Инъектор</span>
         </Link>
         <nav aria-label="Основная навигация">
-          <NavLink to="/experiments/new">Конструктор</NavLink>
+          <NavLink to="/experiments/new">AgentDojo</NavLink>
+          <NavLink to="/reporting">Data Reporting</NavLink>
           <NavLink to="/runs">История</NavLink>
           <NavLink to="/settings">Настройки</NavLink>
         </nav>
@@ -46,7 +41,7 @@ export function Loading({ children }: { children: ReactNode }) {
 
 export function ErrorState({ children, retry }: { children: ReactNode; retry?: () => void }) {
   return <div className="feedback error-box" role="alert">
-    <CircleAlert /> <span>{children}</span>
+    <span>{children}</span>
     {retry && <Button variant="outline" onClick={retry}>Повторить</Button>}
   </div>;
 }

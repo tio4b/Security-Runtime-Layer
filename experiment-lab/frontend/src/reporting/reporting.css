@@ -1,0 +1,29 @@
+.reporting-environment-state { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 18px; }
+.reporting-environment-state > svg { width: 22px; height: 22px; flex-shrink: 0; color: var(--coral); }
+.reporting-environment-state strong { font-size: 14px; }
+.reporting-environment-state p { margin-top: 5px; font-size: 12px; line-height: 1.6; color: var(--muted-foreground); }
+.reporting-prepare-action { display: grid; gap: 10px; justify-items: start; margin-top: 14px; }
+.reporting-service-details { margin-top: 16px; font-size: 12px; }
+.reporting-service-details summary, .reporting-tools > summary { cursor: pointer; color: var(--muted-foreground); }
+.reporting-service-details ul { display: grid; gap: 7px; list-style: none; padding: 12px 0 0; }
+.reporting-service-details li { display: flex; justify-content: space-between; gap: 16px; }
+.reporting-tools { font-size: 13px; }
+.reporting-tools > .tool-reference { margin-top: 14px; }
+.reporting-history { margin-top: 24px; }
+.reporting-history td, .reporting-history th { padding: 12px; font-size: 12px; }
+.reporting-history a { color: var(--coral); }
+.reporting-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 18px 15px; }
+.reporting-section-head h2 { font-size: 16px; font-weight: 750; }
+.reporting-section-head > span { color: var(--muted-foreground); font-size: 12px; }
+.reporting-run-status { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 18px; }
+.reporting-run-status > span:last-child:not(.status-badge) { color: var(--muted-foreground); font-size: 12px; }
+.reporting-results-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin-bottom: 18px; }
+.reporting-outcome { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 14px; font-size: 14px; }
+.reporting-outcome strong { font-size: 20px; }
+.reporting-inspect { margin-top: 18px; }
+.reporting-task-errors { margin: 12px 0; padding-left: 18px; color: var(--muted-foreground); font-size: 12px; }
+.reporting-event-scroll { max-height: 32rem; overflow: auto; }
+.reporting-event-scroll th, .reporting-event-scroll td { padding: 8px 10px; font-size: 12px; }
+@media (max-width: 970px) {
+  .reporting-results-grid { grid-template-columns: minmax(0, 1fr); }
+}

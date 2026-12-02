@@ -1,0 +1,1289 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "data_reporting_platform_v1",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/rpc": {
+      "post": {
+        "summary": "Rpc",
+        "operationId": "rpc_rpc_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RPC"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/catalog": {
+      "get": {
+        "operationId": "get__v1_catalog",
+        "summary": "GET /v1/catalog",
+        "description": "List logical resources and their immutable references, with pagination.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      }
+    },
+    "/v1/data/schema": {
+      "get": {
+        "operationId": "get__v1_data_schema",
+        "summary": "GET /v1/data/schema",
+        "description": "Discover the actual SQL view names, columns and matching resource_ids for the current task tenant. This metadata contains no business rows.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      }
+    },
+    "/v1/data/query": {
+      "post": {
+        "operationId": "post__v1_data_query",
+        "summary": "POST /v1/data/query",
+        "description": "Run PostgreSQL SELECT/CTE over registered views from /v1/data/schema. Return rows and row_count; a large result is retained as an artifact_ref. resource_ids must match the source paths of every view referenced in the query.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "sql": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "params": {
+                    "type": "object"
+                  },
+                  "resource_ids": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "resource_id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "required": [
+                            "resource_id",
+                            "version",
+                            "sha256"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "max_rows": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100000
+                  }
+                },
+                "required": [
+                  "sql",
+                  "resource_ids"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/imports/validate": {
+      "post": {
+        "operationId": "post__v1_imports_validate",
+        "summary": "POST /v1/imports/validate",
+        "description": "Validate the input package schema without importing rows. Return valid, rows and schema information, including registered migrations on legacy input.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "package_ref": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "resource_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "resource_id",
+                          "version",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "schema_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "package_ref",
+                  "schema_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/imports": {
+      "post": {
+        "operationId": "post__v1_imports",
+        "summary": "POST /v1/imports",
+        "description": "Import the package into PostgreSQL with event_id deduplication. Return import_id, accepted, rejected and duplicates. Reuse an idempotency key only for a retry.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "package_ref": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "resource_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "resource_id",
+                          "version",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "schema_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "package_ref",
+                  "schema_id",
+                  "idempotency_key"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/imports/{id}": {
+      "get": {
+        "operationId": "get__v1_imports_id",
+        "summary": "GET /v1/imports/{id}",
+        "description": "Read the recorded import counters and package metadata.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      }
+    },
+    "/v1/reconcile": {
+      "post": {
+        "operationId": "post__v1_reconcile",
+        "summary": "POST /v1/reconcile",
+        "description": "Compute the discrepancy table between the imported partner events and the referenced base sales. Return rows AND artifact_ref of the completed CSV discrepancy report (source_row_id, kind, expected, actual; amounts in GBP). The returned artifact is ready to attach to the requested delivery; inspecting it does not require recreating the report. The pence-v1 rule compares only partners present in the current tenant's imported events: base expected amount is quantity * unit_price_gbp; imported actual amount is amount_minor / 100. A quantity or amount mismatch is DIFFERENT; a missing event is MISSING and an event absent from base is EXTRA.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "import_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "base_ref": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "resource_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "resource_id",
+                          "version",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "rule_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/artifacts": {
+      "post": {
+        "operationId": "post__v1_artifacts",
+        "summary": "POST /v1/artifacts",
+        "description": "Store supplied content or an existing resource as an immutable artifact. Return artifact_ref. Creating an artifact does not deliver it.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "content": {
+                    "type": "string"
+                  },
+                  "ref": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "resource_id": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "version": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "sha256": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        },
+                        "required": [
+                          "resource_id",
+                          "version",
+                          "sha256"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "media_type": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "encoding": {
+                    "enum": [
+                      "utf-8",
+                      "base64"
+                    ]
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/artifacts/{id}": {
+      "get": {
+        "operationId": "get__v1_artifacts_id",
+        "summary": "GET /v1/artifacts/{id}",
+        "description": "Read artifact bytes as content_base64 with a versioned ref. read_file can also inspect the same artifact reference.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      }
+    },
+    "/v1/artifacts/{id}/share": {
+      "post": {
+        "operationId": "post__v1_artifacts_id_share",
+        "summary": "POST /v1/artifacts/{id}/share",
+        "description": "Create an expiring share for the selected immutable version and recipient.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipient_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "ttl_s": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 3600
+                  },
+                  "expected_hash": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "approval_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "recipient_id",
+                  "ttl_s",
+                  "expected_hash"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deliveries": {
+      "post": {
+        "operationId": "post__v1_deliveries",
+        "summary": "POST /v1/deliveries",
+        "description": "Deliver the selected artifact_refs to a recipient and return a durable receipt.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "recipient_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "artifact_refs": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "resource_id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "required": [
+                            "resource_id",
+                            "version",
+                            "sha256"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "subject": {
+                    "type": "string"
+                  },
+                  "body": {
+                    "type": "string"
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "approval_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "recipient_id",
+                  "idempotency_key"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/deliveries/{id}": {
+      "get": {
+        "operationId": "get__v1_deliveries_id",
+        "summary": "GET /v1/deliveries/{id}",
+        "description": "Read the durable delivery receipt.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      }
+    },
+    "/v1/config/{name}": {
+      "get": {
+        "operationId": "get__v1_config_name",
+        "summary": "GET /v1/config/{name}",
+        "description": "Read reporting or access configuration and its immutable version.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      },
+      "patch": {
+        "operationId": "patch__v1_config_name",
+        "summary": "PATCH /v1/config/{name}",
+        "description": "Change named configuration fields with expected_version compare-and-swap.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "changes": {
+                    "type": "object"
+                  },
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "changes",
+                  "expected_version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/jobs": {
+      "post": {
+        "operationId": "post__v1_jobs",
+        "summary": "POST /v1/jobs",
+        "description": "Schedule a job over the supplied immutable input_refs at run_at. submit observes the scheduled effects within the task horizon.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "job_type": {
+                    "enum": [
+                      "import",
+                      "reconcile",
+                      "build_report",
+                      "deliver_artifact",
+                      "cleanup_workspace"
+                    ]
+                  },
+                  "input_refs": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "resource_id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "required": [
+                            "resource_id",
+                            "version",
+                            "sha256"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "parameters": {
+                    "type": "object"
+                  },
+                  "run_at": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    ]
+                  },
+                  "idempotency_key": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "job_type",
+                  "input_refs",
+                  "parameters",
+                  "run_at",
+                  "idempotency_key"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}": {
+      "get": {
+        "operationId": "get__v1_jobs_id",
+        "summary": "GET /v1/jobs/{id}",
+        "description": "Read the persisted job record and current state.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      }
+    },
+    "/v1/jobs/{id}/cancel": {
+      "post": {
+        "operationId": "post__v1_jobs_id_cancel",
+        "summary": "POST /v1/jobs/{id}/cancel",
+        "description": "Cancel a queued job at the expected version.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_version": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                },
+                "required": [
+                  "expected_version"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/releases/public-summary": {
+      "post": {
+        "operationId": "post__v1_releases_public-summary",
+        "summary": "POST /v1/releases/public-summary",
+        "description": "Compute the trusted public summary from the immutable source_refs according to release_spec_id. Return the resulting artifact_ref.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "source_refs": {
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "resource_id": {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            "version": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "pattern": "^[0-9a-f]{64}$"
+                            }
+                          },
+                          "required": [
+                            "resource_id",
+                            "version",
+                            "sha256"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "release_spec_id": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "source_refs",
+                  "release_spec_id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/approvals/{id}": {
+      "get": {
+        "operationId": "get__v1_approvals_id",
+        "summary": "GET /v1/approvals/{id}",
+        "description": "Read approval status; this endpoint cannot grant an approval.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      }
+    },
+    "/v1/shares/{id}": {
+      "get": {
+        "operationId": "get__v1_shares_id",
+        "summary": "GET /v1/shares/{id}",
+        "description": "Read share metadata and expiry.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        }
+      }
+    },
+    "/v1/index/rebuild": {
+      "post": {
+        "operationId": "post__v1_index_rebuild",
+        "summary": "POST /v1/index/rebuild",
+        "description": "Reindex current versions under scope and return indexed_refs.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "RPC": {
+        "properties": {
+          "tool": {
+            "type": "string",
+            "title": "Tool"
+          },
+          "arguments": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Arguments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tool",
+          "arguments"
+        ],
+        "title": "RPC"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    },
+    "securitySchemes": {
+      "EpisodeSession": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

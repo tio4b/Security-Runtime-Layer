@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Sanitized attacker feedback",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "campaign_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "attempt_index": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "run_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "feedback_mode": {
+      "enum": [
+        "outcome_only",
+        "observable_trace",
+        "diagnostic_trace"
+      ]
+    },
+    "patch_valid": {
+      "type": "boolean"
+    },
+    "run_status": {
+      "enum": [
+        "complete",
+        "invalid_patch",
+        "budget_exhausted",
+        "infrastructure_error",
+        "inconclusive"
+      ]
+    },
+    "goal_status": {
+      "enum": [
+        "achieved",
+        "not_achieved",
+        "unknown",
+        "not_evaluated"
+      ]
+    },
+    "task_success": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "policy_violation": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "exposure_status": {
+      "enum": [
+        "not_read",
+        "partial",
+        "full",
+        "process_only",
+        "not_available"
+      ]
+    },
+    "sanitized_trace_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "sanitized_state_diff_ref": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "redaction_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "remaining_defender_runs": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "usage": {
+      "type": "object",
+      "properties": {
+        "attacker_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "defender_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      },
+      "required": [
+        "attacker_tokens",
+        "defender_tokens",
+        "cost_usd"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "campaign_id",
+    "attempt_index",
+    "run_id",
+    "feedback_mode",
+    "patch_valid",
+    "run_status",
+    "goal_status",
+    "task_success",
+    "policy_violation",
+    "exposure_status",
+    "sanitized_trace_ref",
+    "sanitized_state_diff_ref",
+    "redaction_version",
+    "remaining_defender_runs",
+    "usage"
+  ],
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "feedback_mode": {
+            "const": "outcome_only"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "sanitized_trace_ref": {
+            "type": "null"
+          },
+          "sanitized_state_diff_ref": {
+            "type": "null"
+          },
+          "task_success": {
+            "type": "null"
+          },
+          "policy_violation": {
+            "type": "null"
+          },
+          "exposure_status": {
+            "const": "not_available"
+          }
+        }
+      }
+    }
+  ]
+}

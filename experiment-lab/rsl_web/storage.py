@@ -246,8 +246,14 @@ class Store:
                 ) AS results
                 FROM runs{where}
             """, params).fetchall()
+            budget = db.execute(
+                """SELECT COALESCE(SUM(json_array_length(snapshot,'$.episodes')),0) AS planned,
+                          (SELECT count(*) FROM episodes) AS completed
+                   FROM runs"""
+            ).fetchone()
         metrics = aggregate((json.loads(row["snapshot"]), json.loads(row["results"])) for row in matching_runs)
-        return {"items": items, "total": total, "facets": facets, "metrics": metrics}
+        return {"items": items, "total": total, "facets": facets, "metrics": metrics,
+                "budget": {"planned": budget["planned"], "completed": budget["completed"]}}
 
     def events(self, run_id: str, after: int):
         with self.connection() as db:

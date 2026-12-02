@@ -596,10 +596,11 @@ button.preview-file { cursor: pointer; }
   .preview-navigation { padding: 0 0 10px; border-right: 0; border-bottom: 1px solid var(--line); }
   .preview-reader { padding-left: 0; }
   .shell { width: calc(100% - 26px); }
-  .header-inner { min-height: 58px; gap: 8px; justify-content: space-between; }
+  .header-inner { min-height: 58px; gap: 4px 8px; justify-content: space-between; flex-wrap: wrap; padding-block: 8px; }
   .brand { gap: 6px; font-size: 12px; }
   .brand-mark { width: 27px; height: 27px; }
   .brand-mark svg { width: 15px; height: 15px; }
+  .app-header nav { flex-wrap: wrap; }
   .app-header nav a { padding: 6px; font-size: 11px; }
   .page-intro { flex-wrap: wrap; gap: 12px; padding: 25px 0 20px; }
   .page-intro p { font-size: 13px; }
@@ -642,3 +643,14 @@ button.preview-file { cursor: pointer; }
   font-size: 12px;
 }
 .batch-injection .injection-payload { margin-top: 8px; }
+
+.history-summary { display: grid; gap: 10px; margin-bottom: 12px; }
+.history-cost { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface-quiet); }
+.history-cost > div { display: flex; align-items: baseline; gap: 8px; }
+.history-cost span { font-size: 12px; color: var(--muted-foreground); }
+.history-cost strong { font-size: 15px; }
+.history-cost small { max-width: 52%; font-size: 11px; color: var(--muted-foreground); text-align: right; }
+@media (max-width: 900px) {
+  .history-cost { align-items: flex-start; flex-direction: column; }
+  .history-cost small { max-width: none; text-align: left; }
+}

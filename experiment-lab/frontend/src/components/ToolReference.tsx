@@ -1,4 +1,4 @@
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import type { ToolParameter, ToolReferenceEntry } from "../lib/api";
 
 function parameterType(parameter: ToolParameter): string {
@@ -19,7 +19,7 @@ export function ToolReference({ tools, availableTools }: {
       return <details key={name} className="tool-reference-entry" data-available={available} open={available}>
         <summary>
           <code>{name}</code>
-          {available && <span className="tool-availability"><Check aria-hidden="true" />Доступен модели</span>}
+          {available && <span className="tool-availability">Доступен модели</span>}
           <ChevronDown aria-hidden="true" />
         </summary>
         <div className="tool-reference-body">
