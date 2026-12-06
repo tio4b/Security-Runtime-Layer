@@ -5,10 +5,8 @@ from urllib.parse import unquote, urlsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field
+from rsl_experiments.models import OPENROUTER_API, OPENROUTER_ORIGIN
 
-
-OPENROUTER_ORIGIN = "https://openrouter.ai"
-OPENROUTER_API = f"{OPENROUTER_ORIGIN}/api/v1"
 _MODEL_SLUG = re.compile(r"[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*(?::[a-z0-9][a-z0-9._-]*)?", re.I)
 
 

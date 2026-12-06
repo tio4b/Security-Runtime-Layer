@@ -6,8 +6,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 from inspect_ai.log import read_eval_log
+from rsl_web.agentdojo.worker import Worker
 from rsl_web.server import create_app
-from rsl_web.worker import Worker
 from support import submit, wait_for
 
 

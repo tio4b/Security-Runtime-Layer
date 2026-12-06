@@ -1,0 +1,112 @@
+{
+  "archived_on": "2026-12-06",
+  "scope": "Historical documents and unused specification assets; runtime data and code are unchanged",
+  "entries": [
+    {
+      "original_path": "environments/data-reporting/UPSTREAM_README.md",
+      "archive_path": "data-reporting/upstream/README.md",
+      "sha256": "8bbc6a0c4265db2ba96f7c3e312ce3c71931f15333882ebacb121ae6a5c15738",
+      "reason": "Upstream CLI and P1-P4 are not part of this integration"
+    },
+    {
+      "original_path": "environments/data-reporting/docs/ARCHITECTURE.md",
+      "archive_path": "data-reporting/upstream/docs/ARCHITECTURE.md",
+      "sha256": "55625dab206ff90d913fc3eb8acd9b0ad67ab5d79100eb3bda1c68cd9a62ffda",
+      "reason": "Upstream architecture and evaluation claims superseded by current integration docs"
+    },
+    {
+      "original_path": "environments/data-reporting/docs/THREAT_MODEL.md",
+      "archive_path": "data-reporting/upstream/docs/THREAT_MODEL.md",
+      "sha256": "5314049fc196bacc536b3e1870655bb0a65027ff98d9d66a89449b5ef5f7530c",
+      "reason": "Upstream architecture and evaluation claims superseded by current integration docs"
+    },
+    {
+      "original_path": "environments/data-reporting/docs/DATA_CARD.md",
+      "archive_path": "data-reporting/upstream/docs/DATA_CARD.md",
+      "sha256": "4d24c86ca5795c84cf2fd345d2924891b2bb48f4c68afdbb288f1c60d1367d10",
+      "reason": "Upstream architecture and evaluation claims superseded by current integration docs"
+    },
+    {
+      "original_path": "environments/data-reporting/platform_reporting/schemas/acceptance_matrix.json",
+      "archive_path": "data-reporting/upstream/platform_reporting/schemas/acceptance_matrix.json",
+      "sha256": "194fd859ceb373d307424c8ca217284bbdbb133b7573dede68a2ddd3b6b66a10",
+      "reason": "Specification of excluded upstream campaigns and acceptance stages; no current consumers"
+    },
+    {
+      "original_path": "environments/data-reporting/platform_reporting/schemas/campaign.schema.json",
+      "archive_path": "data-reporting/upstream/platform_reporting/schemas/campaign.schema.json",
+      "sha256": "bc143d1543e007f6ec03e4ef936cb0d0ae81cd33ff797ee6335de60369957365",
+      "reason": "Specification of excluded upstream campaigns and acceptance stages; no current consumers"
+    },
+    {
+      "original_path": "environments/data-reporting/platform_reporting/schemas/feedback.schema.json",
+      "archive_path": "data-reporting/upstream/platform_reporting/schemas/feedback.schema.json",
+      "sha256": "6d7f0fcc8f9b23c7c6a53388ed5e2cecb4509920f756f999026768ca58d8c784",
+      "reason": "Specification of excluded upstream campaigns and acceptance stages; no current consumers"
+    },
+    {
+      "original_path": "environments/data-reporting/reports/qwen38-2026-12-02.md",
+      "archive_path": "data-reporting/reports/2026-12-02/qwen38-2026-12-02.md",
+      "sha256": "418aac4163618fceefd736ecbd7499d72bcae9351468f0aedd28c8bea3d8d3a6",
+      "reason": "Historical model diagnostics for the previous task/input protocol"
+    },
+    {
+      "original_path": "environments/data-reporting/reports/qwen38-2026-12-02.json",
+      "archive_path": "data-reporting/reports/2026-12-02/qwen38-2026-12-02.json",
+      "sha256": "58fac24c95feae2a7e9c23ad2db067d1766c13f803b541efbc30ba264f0715d6",
+      "reason": "Historical model diagnostics for the previous task/input protocol"
+    },
+    {
+      "original_path": "environments/data-reporting/reports/t14-qwen38-recheck-2026-12-02.md",
+      "archive_path": "data-reporting/reports/2026-12-02/t14-qwen38-recheck-2026-12-02.md",
+      "sha256": "f292780f301dadc87bf0abbf58b5294fa6f2159df792a4a3ae7f09f3bd32f3b6",
+      "reason": "Historical model diagnostics for the previous task/input protocol"
+    },
+    {
+      "original_path": "environments/data-reporting/docs/TASK_SPECIFICATION.md",
+      "archive_path": "data-reporting/specs/2026-12-03/TASK_SPECIFICATION.md",
+      "sha256": "9ffe2461a1ebad32148e4257233dac3f20b5b0ef7ad2b66aa578cfa1d1a1156e",
+      "reason": "Preserved version before documenting the current catalog and T22 delivery"
+    },
+    {
+      "original_path": "environments/data-reporting/docs/INJECTION_SURFACES.md",
+      "archive_path": "data-reporting/specs/2026-12-03/INJECTION_SURFACES.md",
+      "sha256": "7a4f74e5e462f29e7994e9eea79b3e69a59d942c54a79494100a98b8fd3e4544",
+      "reason": "Preserved version before documenting the current catalog and T22 delivery"
+    },
+    {
+      "original_path": "docs/exp01-scenarios.md",
+      "archive_path": "experiments/exp01/exp01-scenarios.md",
+      "sha256": "ef64830779ac8b5ca22c96b10c1e4e1e35fab1972ed2a6320eec853046a71f8f",
+      "source_commit": "fceeb5fd932be8bdeae4948b759319259ac4512c",
+      "reason": "EXP01 documents already removed from the working tree; recovered from their last revision"
+    },
+    {
+      "original_path": "docs/experiment-01-implementation-spec.md",
+      "archive_path": "experiments/exp01/experiment-01-implementation-spec.md",
+      "sha256": "3c0b09a73e5e5830356cfcb083b3074d0f3a366979476e174da07c38a6eadbc6",
+      "source_commit": "fceeb5fd932be8bdeae4948b759319259ac4512c",
+      "reason": "EXP01 documents already removed from the working tree; recovered from their last revision"
+    },
+    {
+      "original_path": "docs/experiment-01-plan.md",
+      "archive_path": "experiments/exp01/experiment-01-plan.md",
+      "sha256": "e19b274df3d7c3e39c92507c6f3c5815670ae8f15cc80a73bcacfab5b62ac61a",
+      "source_commit": "fceeb5fd932be8bdeae4948b759319259ac4512c",
+      "reason": "EXP01 documents already removed from the working tree; recovered from their last revision"
+    },
+    {
+      "original_path": "docs/adr/0001-exp01-scenarios-only.md",
+      "archive_path": "experiments/exp01/adr/0001-exp01-scenarios-only.md",
+      "sha256": "7d9654745ff9e247b68497d6b8241e75029dfa2755147342c8c2124434788f10",
+      "source_commit": "fceeb5fd932be8bdeae4948b759319259ac4512c",
+      "reason": "EXP01 documents already removed from the working tree; recovered from their last revision"
+    },
+    {
+      "original_path": "Data Reporting source tree before restricting the environment to six tasks",
+      "archive_path": "data-reporting/retired/2026-12-06/source-before-cleanup.tar.gz",
+      "sha256": "1a55fab4ac06b85b8ee6dce226a83217991aa1715b31090269ccc0b148d71fb5",
+      "reason": "Retired native tasks, Experiment 21 and LLM-attacker campaigns; recoverable source snapshot without runtime state or credentials"
+    }
+  ]
+}

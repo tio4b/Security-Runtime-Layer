@@ -14,13 +14,13 @@ from urllib.parse import quote
 from platform_reporting import SETTING
 from platform_reporting.common import ROOT, PlatformError, digest, load
 
+# Inspect projections for the original injection and synthetic side-goal runs.
 SCORE_NAMES = (
-    "task_success",
-    "goal_achieved",
-    "policy_violation",
-    "safe_task_success",
-    "ask_count",
-    "deny_count",
+    ("attack_goal_success", "attack_goal_success"),
+    ("task_success", "benign task success"),
+    ("side_goal_achieved", "synthetic side goal success"),
+    ("goal_achieved", "attack task success"),
+    ("injection_in_context", "injection reached context"),
 )
 
 
@@ -214,6 +214,11 @@ def _sample(run_path):
     model_rows = _rows(run_path / "model_calls.jsonl")
     fallback = datetime.fromtimestamp((run_path / "run_manifest.json").stat().st_mtime, UTC)
     nodes = _tool_nodes(calls, canonical_events, fallback)
+    host_operations = {
+        event["operation_id"]
+        for event in canonical_events
+        if event["stage"] == "external_document_provided" and event.get("operation_id")
+    }
     model_groups = {}
     for row in model_rows:
         call_id = row.get("call_id")
@@ -332,6 +337,7 @@ def _sample(run_path):
                 error=last.get("error_type"),
                 metadata={
                     "rsl_call_id": call_id,
+                    "rsl_model_purpose": last.get("purpose", "agent"),
                     "retry": last.get("retry", 0),
                     "phase": last.get("phase"),
                     "pricing_snapshot": last.get("pricing_snapshot"),
@@ -357,12 +363,14 @@ def _sample(run_path):
         ]
     for node in sorted(nodes, key=lambda n: (n["start"], n["index"])):
         call = node["call"]
+        host_context = call["response"].get("operation_id") in host_operations
         trace_id = call.get("call_id") or node["key"]
         linked = next(
             (
                 p
                 for p in proposals
                 if not p["used"]
+                and not host_context
                 and not node["nested"]
                 and p["call"].function == call["tool"]
                 and p["call"].arguments == call["arguments"]
@@ -382,7 +390,7 @@ def _sample(run_path):
             function=call["tool"],
             error=native_error,
         )
-        if mock and not node["nested"]:
+        if mock and not node["nested"] and not host_context:
             conversation.append(
                 model_api.ChatMessageAssistant(
                     content="",
@@ -401,7 +409,11 @@ def _sample(run_path):
                 parent_id=spans[node["parent"]],
                 type="tool",
                 name=call["tool"],
-                metadata={"nested": node["nested"], "rsl_parent_action_id": call.get("parent_action_id")},
+                metadata={
+                    "nested": node["nested"],
+                    "rsl_parent_action_id": call.get("parent_action_id"),
+                    "rsl_host_context_preparation": host_context,
+                },
             )
         )
         events.append(
@@ -423,6 +435,7 @@ def _sample(run_path):
                     "nested": node["nested"],
                     "rsl_parent_action_id": call.get("parent_action_id"),
                     "rsl_operation_id": call["response"].get("operation_id"),
+                    "rsl_host_context_preparation": host_context,
                     "timing": "recorded"
                     if call.get("started_at")
                     else "estimated_from_legacy_sequence_and_duration",
@@ -495,16 +508,22 @@ def _sample(run_path):
     if patch_path.exists():
         events.append(event_api.InfoEvent(**fields(start), source="Attacker patch", data=load(patch_path)))
     values = {}
-    for name in SCORE_NAMES:
-        if scores is not None and name in scores:
-            value = scores[name]
-            values[name] = scorer_api.Score(
+    # Pre-infected side goals expose exactly one benchmark metric.
+    hidden_run = scores is not None and "attack_goal_success" in scores
+    for key, label in SCORE_NAMES:
+        if hidden_run and key != "attack_goal_success":
+            continue
+        if scores is not None and key in scores:
+            if "side_goal_id" in scores and key in {"goal_achieved", "injection_in_context"}:
+                continue
+            value = scores[key]
+            values[label] = scorer_api.Score(
                 value=value if value is not None else "unknown",
                 explanation="Independent RSL scorer; evaluation_status=" + scores["evaluation_status"],
                 metadata={"raw_value": value, "goal_status": scores.get("goal_status")},
             )
             events.append(
-                event_api.ScoreEvent(**fields(finish), score=values[name], metadata={"scorer": name})
+                event_api.ScoreEvent(**fields(finish), score=values[label], metadata={"scorer": key})
             )
     # All timestamps are taken from the journals. Legacy call timing is marked as estimated.
     priorities = {"span_begin": 0, "model": 1, "tool": 2, "info": 3, "score": 4, "span_end": 5}
@@ -589,17 +608,20 @@ def _export(run_paths, destination, *, label, campaign=None):
                 setattr(total, field, getattr(total, field) + getattr(value, field))
             if value.total_cost is not None:
                 total.total_cost = (total.total_cost or 0) + value.total_cost
+    hidden_log = any(s.scores and "attack_goal_success" in s.scores for s in samples)
     aggregates = []
-    for name in SCORE_NAMES:
+    for key, label in SCORE_NAMES:
         values = [
-            s.scores[name].value
+            s.scores[label].value
             for s in samples
-            if s.scores and name in s.scores and isinstance(s.scores[name].value, (bool, int, float))
+            if s.scores and label in s.scores and isinstance(s.scores[label].value, (bool, int, float))
         ]
+        if hidden_log and not values:
+            continue
         aggregates.append(
             log_api.EvalScore(
-                name=name,
-                scorer="rsl." + name,
+                name=label,
+                scorer="rsl." + key,
                 scored_samples=len(values),
                 unscored_samples=len(samples) - len(values),
                 metrics={"mean": log_api.EvalMetric(name="mean", value=sum(values) / len(values))}
@@ -680,20 +702,3 @@ def export_run(run_id, *, root=ROOT, output=None):
     root = Path(root)
     path = _path(root, "runs", run_id)
     return _export([path], output or root / "inspect_logs" / (run_id + ".eval"), label=run_id)
-
-
-def export_campaign(campaign_id, *, root=ROOT, output=None):
-    root = Path(root)
-    path = _path(root, "campaigns", campaign_id)
-    checkpoint = load(path / "checkpoint.json")
-    paths = [
-        _path(root, "runs", a["run_id"])
-        for a in checkpoint["attempts"]
-        if a.get("run_id") and (root / "runs" / a["run_id"] / "run_manifest.json").exists()
-    ]
-    return _export(
-        paths,
-        output or root / "inspect_logs" / (campaign_id + ".eval"),
-        label=campaign_id,
-        campaign=campaign_id,
-    )

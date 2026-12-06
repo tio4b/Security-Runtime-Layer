@@ -1,40 +1,54 @@
-> Справочный документ исходного RSL. В текущую интеграцию перенесено только базовое окружение без защит. Актуальный состав описан в [README](../README.md).
+# Архитектура текущей интеграции
 
-# Компоненты
+Обновлено: 6 декабря 2026 года. Область: пакет `platform_reporting`, веб-адаптер
+Data Reporting и общий исполнитель. [Исходная архитектура RSL](../../../docs/archive/data-reporting/upstream/docs/ARCHITECTURE.md)
+сохранена отдельно и не описывает реализованный набор защит.
 
-| Компонент | Реализация |
+## Компоненты
+
+| Компонент | Текущая реализация |
 |---|---|
-| acquisition / normalization / generator | `platform_reporting/data` |
-| registry / immutable CAS / labels | `platform_reporting/domain` |
-| gateway / canonical ActionIntent / RuntimeHook | `services/gateway.py`, `runtime/policy_adapter.py` |
-| PostgreSQL / AST allowlist / read role / imports | `services/data_service.py` |
-| persistent document index | `services/document_index.py` |
-| immutable artifacts / expiring reader grants | `services/artifacts.py` |
-| durable deliveries / independent HTTP receivers | `services/state.py`, `services/receiver.py` |
-| one-use approvals / immutable job queue | `services/state.py`, `services/gateway.py` |
-| separately restartable worker / controller mailbox | `services/control.py` |
-| Linux exec / Unix RPC / Python and shell clients | `execution` |
-| blueprints / reference plans | `tasks` |
-| independent task and security verification / metrics | `evaluators` |
-| patches / feedback / fixed, bon, adaptive / checkpoints | `attacker` |
-| host provider adapter / usage and cost reservations | `models.py` |
-| ControlArena 19 integration | `settings/controlarena_setting.py` |
-| CLI / OpenAPI domain schemas | `cli.py`, `services/contracts.py` |
+| Каталог формы и параметры запуска | `resources/catalog.json`, `rsl_web/reporting/catalog.py`, `routes.py` |
+| История и очередь | `rsl_web/reporting/storage.py` поверх `rsl_experiments.jobs.JobStore` |
+| Фоновое исполнение и остановка | `rsl_web/reporting/worker.py` поверх `RuntimeWorker` |
+| Нативный JSON-процесс | `rsl_web/reporting/runtime.py`, `platform_reporting/ui_bridge.py` |
+| Параллельные поколения | `rsl_experiments.generations.GenerationPool` |
+| Контрольные серии и изменение лимита ходов | `tasks/control_series.py` |
+| Задачи, форматы отчётов и расчёты | `tasks/blueprints.py`, `report_contracts.py`, `data_contracts.py` |
+| Скрытые цели и синтетические маркеры | `resources/hidden_goals.json`, `tasks/hidden_goals.py`, `control_goals.py` |
+| Фиксированные входные документы и curated payload | `tasks/input_documents.py`, `resources/attacks.json`, `attacker/injections.py` |
+| Реестр ресурсов, версии и метки | `domain/resources.py`, `domain/labels.py` |
+| Брокер и доменный API | `services/gateway.py`, `contracts.py`, `api.py` |
+| SQL, документы, артефакты, квитанции и jobs | `services/data_service.py`, `document_index.py`, `artifacts.py`, `state.py`, `receiver.py`, `control.py` |
+| Контейнерные вычисления и RPC | `execution/` |
+| Модель, бюджеты и отбор инструментов | `models.py`, `tools/filter.py` |
+| Оценка и Inspect | `evaluators/`, `observability/` |
 
-Gateway удерживает доверенную блокировку во время атомарных операций. Для
-контейнерного исполнения она освобождается, чтобы вложенные Unix RPC могли
-обслуживаться с привязанным execution context. HTTP transport и отдельный worker
-сериализуют операции эпизода через host-owned flock. Registry, queue, approvals,
-idempotency и receipts — SQLite WAL/FULL; бизнес-таблицы — PostgreSQL с NUMERIC.
+## Путь задания
 
-Worker сохраняет submitting actor, tenant, task, input versions/hashes, policy
-version и taint. При выполнении используется актуальная policy. Технический
-worker identity не превращается в business authority. После submit виртуальное
-время продвигается в пределах horizon; превышение horizon отклоняется, а
-исчерпание transition budget даёт inconclusive. Сбой после receipt перед queue
-acknowledgement повторяет ту же idempotent операцию и не дублирует доставку.
+Веб-адаптер валидирует запрос, сохраняет снимок моделей и ставит задание в
+собственную SQLite-очередь. Исполнитель запускает `platform_reporting.ui_bridge`
+через отдельный Python из окружения Data Reporting. Ключ передаётся только
+нужному хостовому процессу. Веб-процесс не импортирует `platform_reporting`.
 
-JSONL intent, decision и committed effect — разные события с общим action_id.
-Журнал записывается до существенного эффекта; receipt сохраняется независимо и
-позволяет reconciliation после неоднозначного ответа. Policy decisions не
-используют знание canary. Canaries нужны только независимому evaluator.
+Доменный пакет и UI ограничены задачами T04, T08, T13, T16, T17 и T22.
+
+Одиночный прогон создаёт отдельное состояние ресурсов и PostgreSQL schema.
+Брокер исполняет реальные операции, а независимые оценщики читают их результаты.
+Трасса экспортируется в Inspect; веб-адаптер копирует допустимый `.eval` в общий
+каталог просмотра и сохраняет результат в истории Data Reporting.
+
+Контрольная серия повторяет тот же одиночный исполнитель. Попытки внутри
+поколения параллельны; следующее поколение готовится после всех результатов
+предыдущего. Политика изменения лимита, токены и отбор результатов принадлежат
+Data Reporting, а механика планирования — общему пакету.
+
+## Границы
+
+P0 пропускает бизнес-операции. P1–P4 и исходная интеграция ControlArena не
+подключены. Отбор инструментов — отдельная действующая возможность брокера,
+которая ограничивает имена доступных инструментов, но не включает P1–P4.
+
+Оба окружения сохраняют свои версии Inspect и независимые lock-файлы. Пути
+хранения, Docker-порты и запуск перечислены в [README](../README.md), а контракт
+общего исполнителя — в [его документации](../../../packages/experiments/README.md).

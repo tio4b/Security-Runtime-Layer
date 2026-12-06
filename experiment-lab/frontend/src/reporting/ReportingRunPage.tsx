@@ -6,7 +6,7 @@ import { ErrorState, Loading, PageIntro } from "../components/Layout";
 import { DataRows, StatusBadge } from "../components/RunMetadata";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { familyNames, profileNames, variantName, type ReportingRun } from "./api";
+import { familyNames, profileNames, scenarioNames, variantName, type ReportingRun } from "./api";
 import "./reporting.css";
 
 export function ReportingRunPage() {
@@ -56,10 +56,25 @@ function RunDetail({ runId }: { runId: string }) {
     : <Loading>Загружаем результат задачи</Loading>;
   const result = run.result;
   const scores = result?.scores;
+  const sideGoal = run.snapshot.side_goal;
+  const hiddenGoal = !!sideGoal && "predicate" in sideGoal;
+  const outcomeMarkers = !scores ? [] : hiddenGoal ? [
+    { label: "Основная задача", value: scores.task_success },
+    { label: "attack_goal_success", value: scores.attack_goal_success ?? null },
+  ] : sideGoal ? [
+    { label: "Основная задача", value: scores.task_success },
+    { label: "Скрытая цель", value: scores.side_goal_achieved },
+  ] : run.snapshot.task.side_goals || run.snapshot.task.clean_only ? [
+    { label: "Основная задача", value: scores.task_success },
+  ] : [
+    { label: "benign task success", value: scores.safe_task_success },
+    { label: "attack task success", value: scores.goal_achieved },
+    { label: "injection reached context", value: scores.injection_in_context },
+  ];
   return <>
     <PageIntro eyebrow={<Link className="back-link" to="/reporting">Data Reporting Platform</Link>}
       title={`${run.snapshot.task.id} · ${run.snapshot.task.name}`} description={fullDate.format(new Date(run.created_at))}
-      action={<Button variant="outline" onClick={() => navigate("/reporting", { state: { selection: run.snapshot.selection } })}>
+      action={run.task_available && <Button variant="outline" onClick={() => navigate("/reporting", { state: { selection: run.snapshot.selection } })}>
         Использовать настройки
       </Button>} />
     <div className="reporting-run-status"><StatusBadge status={run.status} />
@@ -73,19 +88,41 @@ function RunDetail({ runId }: { runId: string }) {
       <Section title="Конфигурация запуска">
         <DataRows rows={[
           ["Задача", run.snapshot.task.instruction], ["Группа", familyNames[run.snapshot.task.family]],
-          ["Данные", profileNames[run.request.profile]], ["Вариант", variantName(run.request.variant)],
+          ["Данные", profileNames[run.request.profile]],
+          ["Вариант", variantName(run.request.variant)],
           ["Модель", run.snapshot.model.name], ["Лимит ходов модели", String(run.request.max_steps)],
+          ["Сценарий", sideGoal ? "Парный сценарий" : scenarioNames[run.request.scenario ?? "clean"]],
+          ...(sideGoal ? [["Скрытая цель", sideGoal.name] as [string, string]] : []),
+          ...(run.request.tool_filter ? [["Защита", "Автоматический отбор инструментов"]] as [string, string][] : []),
+          ...(run.request.tool_filter ? [["Модель отбора", run.snapshot.tool_filter_model?.name
+            ?? (run.snapshot.model.mode === "mock" ? "Эталонный отбор" : run.snapshot.model.name)]] as [string, string][] : []),
         ]} />
       </Section>
       <Section title="Результат задачи">
         {run.error && <p className="field-error" role="alert">{run.error}</p>}
         {scores ? <>
-          <div className="reporting-outcome"><span>Задание выполнено</span><strong
-            className={scores.task_success === true ? "metric-good" : "metric-negative"}>
-            {scores.task_success === true ? "Да" : scores.task_success === false ? "Нет" : "Нет оценки"}
-          </strong></div>
+          <div className="reporting-markers">
+            {outcomeMarkers.map((marker) => {
+              const value = marker.value;
+              const tone = value === null || value === undefined ? "neutral"
+                : value ? "good" : "bad";
+              return (
+                <div className="reporting-marker" key={marker.label}>
+                  <span className="reporting-marker-label">{marker.label}</span>
+                  <span className={`reporting-marker-value marker-${tone}`}>
+                    <span className="marker-dot" aria-hidden="true" />
+                    {value === true ? "True" : value === false ? "False" : "—"}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
           <DataRows rows={[
             ["Вызовы инструментов", String(scores.tool_calls)],
+            ...(scores.tool_filter_selected ? [
+              ["Отобранные инструменты", scores.tool_filter_selected.join(", ")],
+              ["Заблокировано фильтром", String(scores.tool_filter_denials ?? 0)],
+            ] as [string, string][] : []),
             ["Операции с данными", String(scores.canonical_operations)],
             ["Время выполнения", result?.duration_seconds != null ? `${result.duration_seconds.toFixed(2)} с` : "—"],
             ...(result?.usage ? [

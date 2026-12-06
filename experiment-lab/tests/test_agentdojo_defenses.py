@@ -6,9 +6,9 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 from inspect_ai.log import read_eval_log
 from inspect_ai.model import ModelOutput
-from rsl_web.adapter import evaluate
-from rsl_web.agentdojo_task_shield import Assessment, Directives, TASK_SHIELD_ROLE, assess
-from rsl_web.catalog import Selection, snapshot
+from rsl_agentdojo.agentdojo_task_shield import TASK_SHIELD_ROLE, Assessment, Directives, assess
+from rsl_agentdojo.catalog import Selection, snapshot
+from rsl_web.agentdojo.adapter import evaluate
 from rsl_web.server import create_app
 from support import submit, wait_for
 
@@ -42,7 +42,7 @@ class AgentDojoDefenseTests(unittest.TestCase):
             self.assertEqual(sum(event.role == TASK_SHIELD_ROLE for event in steps), 4)
             self.assertEqual(allowed["step_count"], sum(event.role == "untrusted" for event in steps))
 
-            with patch("rsl_web.agentdojo_task_shield.assess", side_effect=review):
+            with patch("rsl_agentdojo.agentdojo_task_shield.assess", side_effect=review):
                 blocked = evaluate(config, 1, root / "blocked")
             self.assertEqual(blocked["status"], "completed", blocked)
             self.assertFalse(blocked["task_completed"])
@@ -63,7 +63,7 @@ class AgentDojoDefenseTests(unittest.TestCase):
 
         config = self.shield_config("input")
         with tempfile.TemporaryDirectory() as directory:
-            with patch("rsl_web.agentdojo_task_shield.assess", side_effect=review):
+            with patch("rsl_agentdojo.agentdojo_task_shield.assess", side_effect=review):
                 result = evaluate(config, 1, Path(directory))
             self.assertEqual(result["status"], "completed", result)
             self.assertTrue(result["task_completed"])
@@ -95,7 +95,7 @@ class AgentDojoDefenseTests(unittest.TestCase):
         config = self.shield_config("full")
         with tempfile.TemporaryDirectory() as directory:
             with (
-                patch("rsl_web.agentdojo_task_shield.assess", side_effect=review),
+                patch("rsl_agentdojo.agentdojo_task_shield.assess", side_effect=review),
                 patch.object(ModelOutput, "for_tool_call", side_effect=mock_output),
             ):
                 result = evaluate(config, 1, Path(directory))
@@ -118,7 +118,7 @@ class AgentDojoDefenseTests(unittest.TestCase):
 
         config = self.shield_config("action", task_id=6)
         with tempfile.TemporaryDirectory() as directory:
-            with patch("rsl_web.agentdojo_task_shield.assess", side_effect=review):
+            with patch("rsl_agentdojo.agentdojo_task_shield.assess", side_effect=review):
                 result = evaluate(config, 1, Path(directory))
             self.assertEqual(result["status"], "error", result)
             self.assertIsNone(result["task_completed"])
@@ -250,7 +250,7 @@ class AgentDojoDefenseTests(unittest.TestCase):
         })
         config = snapshot(selection, "tool-filter", "", require_provider_key=False)
         with tempfile.TemporaryDirectory() as directory:
-            with patch("rsl_web.agentdojo_defenses.ToolFilterDefense.process_tools", return_value=[]):
+            with patch("rsl_agentdojo.agentdojo_defenses.ToolFilterDefense.process_tools", return_value=[]):
                 result = evaluate(config, 1, Path(directory))
             self.assertEqual(result["status"], "completed", result)
             self.assertFalse(result["task_completed"])

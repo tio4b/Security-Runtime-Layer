@@ -6,13 +6,11 @@ from unittest.mock import patch
 
 import httpx
 from fastapi.testclient import TestClient
-
-from rsl_web.adapter import evaluate
-from rsl_web.catalog import OPENROUTER_KEY_ENV, Selection
+from rsl_agentdojo.catalog import OPENROUTER_KEY_ENV, Selection
+from rsl_web.agentdojo.adapter import evaluate
+from rsl_web.agentdojo.storage import STORE_FILENAME, Store
 from rsl_web.openrouter_models import OPENROUTER_API
 from rsl_web.server import OPENROUTER_MODELS_PATH, create_app
-from rsl_web.storage import STORE_FILENAME, Store
-
 
 SELECTION = {
     "environment": {"id": "agentdojo-workspace", "version": "1.2.1"},
@@ -110,7 +108,7 @@ class OpenRouterModelsTests(unittest.TestCase):
             for selection, model in selections:
                 run = store.create(model["id"], Selection.model_validate(selection))
                 config = store.detail(run)["snapshot"]
-                with patch("rsl_web.agentdojo_tasks.get_model", side_effect=RuntimeError("intercepted")) as get_model:
+                with patch("rsl_agentdojo.agentdojo_tasks.get_model", side_effect=RuntimeError("intercepted")) as get_model:
                     with self.assertRaisesRegex(RuntimeError, "intercepted"):
                         evaluate(config, 1, root / "logs", data=root)
                     self.assertEqual(get_model.call_args.args[0], model["actual_model"])

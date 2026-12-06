@@ -1,6 +1,6 @@
 import unittest
 
-from rsl_web.metrics import summarize_metrics
+from rsl_agentdojo.metrics import summarize_metrics
 
 
 class MetricsTests(unittest.TestCase):

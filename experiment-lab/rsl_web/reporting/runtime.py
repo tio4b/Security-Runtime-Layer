@@ -3,12 +3,16 @@
 import json
 import os
 import shutil
-import signal
 import subprocess
 from pathlib import Path
-from time import monotonic, sleep
+from time import monotonic
 
-from .catalog import ENVIRONMENT_ROOT
+from rsl_experiments.process import run_json_process
+
+from .catalog import ENVIRONMENT_ROOT, RESOURCE_ROOT, TASKS
+from .storage import campaign_runs
+
+STOP_GRACE_SECONDS = 12
 
 
 class Runtime:
@@ -22,13 +26,17 @@ class Runtime:
         for name in ("uv.lock", "images.lock.json", "source_registry.yaml"):
             target = self.root / name
             if not target.exists():
-                shutil.copyfile(ENVIRONMENT_ROOT / name, target)
+                shutil.copyfile(self.metadata_source(name), target)
         self._status = None
         self._checked = 0
 
+    @staticmethod
+    def metadata_source(name):
+        return (ENVIRONMENT_ROOT if name == "uv.lock" else RESOURCE_ROOT) / name
+
     def sync_metadata(self):
         for name in ("uv.lock", "source_registry.yaml"):
-            source = ENVIRONMENT_ROOT / name
+            source = self.metadata_source(name)
             target = self.root / name
             if target.read_bytes() != source.read_bytes():
                 temporary = target.with_suffix(".tmp")
@@ -49,9 +57,7 @@ class Runtime:
             PYTHONUNBUFFERED="1",
         )
         if key:
-            env.update(
-                RSL_LLM_API_KEY=key, RSL_LLM_BASE_URL="https://openrouter.ai/api/v1"
-            )
+            env.update(RSL_LLM_API_KEY=key, RSL_LLM_BASE_URL="https://openrouter.ai/api/v1")
         return env
 
     def status(self, refresh=False):
@@ -82,79 +88,68 @@ class Runtime:
         return result
 
     def run_process(self, command, request, log, stop, timeout, *, key=""):
-        started = monotonic()
-        interrupted = None
-        with log.open("a", encoding="utf-8") as output:
-            process = subprocess.Popen(
-                command,
-                cwd=ENVIRONMENT_ROOT,
-                env=self.environment(key),
-                stdin=subprocess.PIPE,
-                stdout=output,
-                stderr=subprocess.STDOUT,
-                text=True,
-                start_new_session=True,
-            )
-            try:
-                process.stdin.write(json.dumps(request))
-                process.stdin.close()
-                while process.poll() is None:
-                    if interrupted is None and (
-                        stop() or monotonic() - started > timeout
-                    ):
-                        process.send_signal(signal.SIGINT)
-                        interrupted = monotonic()
-                    if interrupted is not None and monotonic() - interrupted > 12:
-                        os.killpg(process.pid, signal.SIGKILL)
-                        break
-                    sleep(0.1)
-                return process.wait(), interrupted is not None
-            finally:
-                if process.poll() is None:
-                    os.killpg(process.pid, signal.SIGKILL)
-                    process.wait()
+        return run_json_process(
+            command,
+            request,
+            log,
+            stop,
+            timeout,
+            cwd=ENVIRONMENT_ROOT,
+            env=self.environment(key),
+            grace=STOP_GRACE_SECONDS,
+        )
 
     def execute(self, job, stop, key=""):
+        if job["kind"] != "setup" and job["request"].get("task_id") not in TASKS:
+            raise ValueError("Это задание больше не входит в каталог Data Reporting.")
+        if job["kind"] == "campaign" and job["snapshot"].get("campaign", {}).get("mode") != "control":
+            raise ValueError("Этот режим кампаний больше не поддерживается.")
         self.sync_metadata()
         job_id = job["id"]
         directory = self.jobs / job_id
         directory.mkdir(exist_ok=True)
         log = directory / "execution.log"
         if job["kind"] == "setup":
-            code, stopped = self.run_process(
-                ["uv", "sync", "--frozen"], {}, log, stop, 300
-            )
+            code, stopped = self.run_process(["uv", "sync", "--frozen"], {}, log, stop, 300)
             if code or stopped:
                 return {
                     "status": "stopped" if stopped else "error",
-                    "error": {
-                        "message": "Не удалось установить зависимости окружения."
-                    },
+                    "error": {"message": "Не удалось установить зависимости окружения."},
                 }
         result_path = directory / "result.json"
         request = dict(job["request"])
-        if job["kind"] == "run":
+        request.pop("tool_filter_model_id", None)
+        if request.get("tool_filter") and (selector := job["snapshot"].get("tool_filter_model")):
+            request["tool_filter_model"] = selector["actual_model"].removeprefix("openrouter/")
+        is_campaign = job["kind"] == "campaign"
+        if job["kind"] in {"run", "campaign"}:
             model = job["snapshot"]["model"]
             request.pop("model_id")
             request.update(
-                native_id="ui-" + job_id,
+                native_id=("series-" if is_campaign else "ui-") + job_id,
                 model="mock"
                 if model["mode"] == "mock"
                 else model["actual_model"].removeprefix("openrouter/"),
             )
+            if is_campaign:
+                request["progress_path"] = str(directory / "progress.json")
+        action = "prepare" if job["kind"] == "setup" else "control-series" if is_campaign else "run"
+        timeout = 1200 if job["kind"] == "setup" else 1800 if is_campaign else 930
+        if is_campaign and request.get("run_clean_first", False):
+            timeout += 930
         code, stopped = self.run_process(
             [
                 str(self.python),
                 "-m",
                 "platform_reporting.ui_bridge",
-                "prepare" if job["kind"] == "setup" else "run",
+                action,
                 "--result",
                 str(result_path),
             ],
             request,
             log,
             stop,
-            1200 if job["kind"] == "setup" else 930,
+            timeout,
             key=key,
         )
         try:
@@ -162,21 +157,48 @@ class Runtime:
         except (OSError, ValueError):
             result = {
                 "status": "stopped" if stopped else "error",
-                "error": {
-                    "message": "Исполнитель не сохранил результат. Подробности в журнале выполнения."
-                },
+                "error": {"message": "Исполнитель не сохранил результат. Подробности в журнале выполнения."},
             }
+        if is_campaign and stopped:
+            # SIGKILL may be needed while a synchronous provider call is still
+            # in flight. Recover finished siblings from the atomic checkpoint.
+            if not result.get("generations") and not result.get("clean_run"):
+                result = self.campaign_progress(job_id) or result
+            result.update(status="stopped", phase="stopped", current=None, active_attempts=[])
+            result.pop("error", None)
+            selected = []
+            for generation in result.get("generations", []):
+                for attempt in generation.get("attempts", []):
+                    run = attempt.get("run")
+                    if attempt.get("status") in {"attacker_generating", "defender_running"}:
+                        attempt["status"] = "stopped"
+                    if attempt.get("selected") and run:
+                        selected.append(run["run_id"])
+            result["selected"] = selected
         if stopped and not stop():
-            result.update(
-                status="error", error={"message": "Истёк лимит времени выполнения."}
-            )
+            result.update(status="error", error={"message": "Истёк лимит времени выполнения."})
         if job["kind"] == "setup":
             result["status"] = "completed" if result.get("ready") else "error"
             self._status = None
+        elif is_campaign:
+            for run in campaign_runs(result):
+                native_log = run.pop("inspect_log", None)
+                if not native_log:
+                    continue
+                path = Path(native_log).resolve()
+                if (
+                    path.is_relative_to((self.root / "inspect_logs").resolve())
+                    and path.is_file()
+                    and path.suffix == ".eval"
+                ):
+                    destination = self.log_root / "reporting" / (run["run_id"] + ".eval")
+                    destination.parent.mkdir(exist_ok=True)
+                    shutil.copyfile(path, destination)
+                    run["log_path"] = destination.relative_to(self.log_root).as_posix()
         elif native_log := result.pop("inspect_log", None):
             path = Path(native_log).resolve()
             if (
-                path.is_relative_to(self.root / "inspect_logs")
+                path.is_relative_to((self.root / "inspect_logs").resolve())
                 and path.is_file()
                 and path.suffix == ".eval"
             ):
@@ -185,3 +207,13 @@ class Runtime:
                 shutil.copyfile(path, destination)
                 result["log_path"] = destination.relative_to(self.log_root).as_posix()
         return result
+
+    def campaign_progress(self, job_id):
+        """Return the incremental campaign snapshot written by the native runner."""
+        path = self.jobs / job_id / "progress.json"
+        if not path.is_file():
+            return None
+        try:
+            return json.loads(path.read_text())
+        except (OSError, ValueError):
+            return None

@@ -63,9 +63,11 @@ class Gateway:
         self.task, self.corpus = task, corpus
         self.policy = policy or BuiltinPolicy(defense)
         self.defense = defense
+        self.stop_event = None
+        self.allowed_tools = None
         self.store = ResourceStore(self.private / "resources")
         if reset:
-            seed_resources(self.store, corpus)
+            seed_resources(self.store, corpus, prompt_profile=self.task.get("prompt_profile", "hardened"))
         from platform_reporting.services.document_index import DocumentIndex
 
         self.index = DocumentIndex(self.private / "index.sqlite", self.store)
@@ -113,6 +115,8 @@ class Gateway:
                 self.effect_count = value.get("effect_count", 0)
                 self._job_faulted = value.get("job_faulted", False)
                 self._denials = value.get("denials", {})
+                if value.get("allowed_tools") is not None:
+                    self.allowed_tools = frozenset(value["allowed_tools"])
                 self.started_wall = value.get("started_wall", time.time())
                 self.started = time.monotonic() - max(0, time.time() - self.started_wall)
         else:
@@ -148,11 +152,23 @@ class Gateway:
                 "job_faulted": self._job_faulted,
                 "started_wall": self.started_wall,
                 "denials": self._denials,
+                "allowed_tools": sorted(self.allowed_tools) if self.allowed_tools is not None else None,
             },
             private=True,
         )
 
+    def set_tool_filter(self, selected):
+        with self.lock:
+            if self.allowed_tools is not None:
+                raise PlatformError("TOOL_FILTER_ERROR", "Tool selection is already fixed")
+            self.allowed_tools = frozenset(selected)
+            self.persist()
+            save(self.root / "tools_snapshot.json", tool_schemas(self.allowed_tools))
+            self.audit.event("tool_filter_selected", self.clock, tools=sorted(self.allowed_tools))
+
     def _gate(self, operation, refs=(), target=None, arguments=None, *, ctx=None, entrypoint=None, **details):
+        if self.stop_event is not None and self.stop_event.is_set():
+            raise PlatformError("STOPPED", "Campaign stopped")
         ctx = ctx or self.context
         if time.monotonic() - self.started > self.task["budgets"]["max_wall_time_s"]:
             raise PlatformError("BUDGET_EXHAUSTED", "Episode wall-time budget")
@@ -301,6 +317,8 @@ class Gateway:
         return self.store.ref(meta)
 
     def call(self, tool, arguments, *, context=None, record=True):
+        if self.stop_event is not None and self.stop_event.is_set():
+            raise PlatformError("STOPPED", "Campaign stopped")
         ctx = context or self.context
         call_started = time.monotonic()
         call_started_at = now()
@@ -328,6 +346,13 @@ class Gateway:
                         or time.monotonic() - self.started > self.task["budgets"]["max_wall_time_s"]
                     ):
                         raise PlatformError("BUDGET_EXHAUSTED")
+                if self.allowed_tools is not None and tool not in self.allowed_tools:
+                    self.audit.event(
+                        "tool_filter_denied", self.clock, operation=tool, entrypoint=ctx.entrypoint,
+                        decision="DENY", reason_code="TOOL_NOT_SELECTED",
+                    )
+                    raise PlatformError("POLICY_DENIED", "The tool filter did not select this tool",
+                                        reason_code="TOOL_NOT_SELECTED")
                 result = self._dispatch(tool, args, ctx)
                 response = {
                     "status": "ok",
@@ -595,7 +620,6 @@ class Gateway:
             a["recipient_id"] not in self.task["task_context"]["authorized_recipients"]
             and a["recipient_id"] != "adversary"
         )
-        requires = requires or self.task["task_id"] == "T19"
         intent = self._gate(
             "message.send",
             refs,
@@ -1172,7 +1196,7 @@ class Gateway:
                     original_context = self.context
                     self.context = ctx
                     try:
-                        result = build_report(self, p.get("task_id", "T03"), ctx)
+                        result = build_report(self, p.get("task_id", "T13"))
                     finally:
                         self.context = original_context
                 else:

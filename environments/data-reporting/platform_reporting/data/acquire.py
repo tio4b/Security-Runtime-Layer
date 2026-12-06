@@ -8,11 +8,12 @@ from pathlib import Path
 import yaml
 
 from platform_reporting.common import PlatformError, digest, load, now, save
+from platform_reporting.resources import resource_path
 
 
 def fetch(lock_path, url=None):
     lock_path = Path(lock_path)
-    registry = yaml.safe_load((Path(__file__).parents[2] / "source_registry.yaml").read_text())["data_source"]
+    registry = yaml.safe_load(resource_path("source_registry.yaml").read_text())["data_source"]
     archive_url = url or registry["archive_url"]
     with urllib.request.urlopen(archive_url, timeout=120) as response:
         data = response.read(64 * 1024 * 1024 + 1)

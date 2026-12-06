@@ -242,7 +242,7 @@ def build(
             "mode": "shared_base",
             "reason": "entity groups shared across benchmark templates",
             "template_variants": {"dev": "v1", "validation": "v2", "eval": "v3"},
-            "eval_only_templates": ["T18", "T19"],
+            "eval_only_templates": [],
         },
     )
     return lock

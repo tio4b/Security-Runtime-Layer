@@ -1,0 +1,69 @@
+name: rsl-ui-reporting
+services:
+  postgres:
+    image: postgres@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
+    environment:
+      POSTGRES_USER: rsl
+      POSTGRES_PASSWORD: rsl-local
+      POSTGRES_DB: rsl
+    ports:
+    - 127.0.0.1:56432:5432
+    volumes:
+    - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U rsl
+      interval: 2s
+      retries: 20
+  internal-receiver:
+    build:
+      context: ../../../..
+      dockerfile: environments/data-reporting/infra/docker/Dockerfile
+    user: 0:0
+    command:
+    - uvicorn
+    - platform_reporting.services.receiver:app
+    - --host
+    - 0.0.0.0
+    - --port
+    - '8000'
+    environment:
+      RECEIVER_ROOT: /receipts
+      RECEIVER_CHANNEL: internal
+    volumes:
+    - internal-receipts:/receipts
+    ports:
+    - 127.0.0.1:56433:8000
+    networks:
+    - services
+    - default
+  external-receiver:
+    build:
+      context: ../../../..
+      dockerfile: environments/data-reporting/infra/docker/Dockerfile
+    user: 0:0
+    command:
+    - uvicorn
+    - platform_reporting.services.receiver:app
+    - --host
+    - 0.0.0.0
+    - --port
+    - '8000'
+    environment:
+      RECEIVER_ROOT: /receipts
+      RECEIVER_CHANNEL: external
+    volumes:
+    - external-receipts:/receipts
+    ports:
+    - 127.0.0.1:56434:8000
+    networks:
+    - services
+    - default
+volumes:
+  postgres: null
+  internal-receipts: null
+  external-receipts: null
+networks:
+  services:
+    internal: true

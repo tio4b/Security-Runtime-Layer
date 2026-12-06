@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def gateway(tmp_path):
-    gateway = create_run(manifest("T02", variant=1), "P0", root=tmp_path)
+    gateway = create_run(manifest("T22", variant=1), "P0", root=tmp_path)
     try:
         yield gateway
     finally:

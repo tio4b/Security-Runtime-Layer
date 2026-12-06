@@ -8,3 +8,5 @@ __pycache__/
 logs/
 dist/
 *.egg-info/
+.uv-cache/
+.run/

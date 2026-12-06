@@ -9,10 +9,17 @@ from fastapi.testclient import TestClient
 from inspect_ai.log import read_eval_log
 from inspect_ai.model import ModelOutput, get_model
 from pydantic import SecretStr
-from rsl_web.adapter import evaluate
-from rsl_web.agentdojo_task_shield import TASK_SHIELD_ROLE
-from rsl_web.catalog import MOCK_MODEL, OPENROUTER_KEY_ENV, QWEN_MODEL, QWEN_NEXT_MODEL, Selection, snapshot
-from rsl_web.episode_result import TASK_SHIELD_LIVE_LIMIT
+from rsl_agentdojo.agentdojo_task_shield import TASK_SHIELD_ROLE
+from rsl_agentdojo.catalog import (
+    MOCK_MODEL,
+    OPENROUTER_KEY_ENV,
+    QWEN_MODEL,
+    QWEN_NEXT_MODEL,
+    Selection,
+    snapshot,
+)
+from rsl_agentdojo.episode_result import TASK_SHIELD_LIVE_LIMIT
+from rsl_web.agentdojo.adapter import evaluate
 from rsl_web.provider_settings import KEY_FILENAME, save_key
 from rsl_web.server import create_app
 
@@ -104,7 +111,7 @@ class ProviderSettingsTests(unittest.TestCase):
                         return get_model(name, **kwargs)
 
                     directory = root / agent["id"]
-                    with patch("rsl_web.agentdojo_tasks.get_model", side_effect=load_model) as get:
+                    with patch("rsl_agentdojo.agentdojo_tasks.get_model", side_effect=load_model) as get:
                         result = evaluate(config, 1, directory, data=root)
                     self.assertEqual(result["status"], "completed", result)
                     actual_names = {call.args[0] for call in get.call_args_list}
@@ -135,7 +142,7 @@ class ProviderSettingsTests(unittest.TestCase):
                 self.assertEqual(invalid.status_code, 422)
                 self.assertNotIn("private invalid value", invalid.text)
 
-                with patch("rsl_web.agentdojo_tasks.get_model", side_effect=RuntimeError("intercepted")) as get_model:
+                with patch("rsl_agentdojo.agentdojo_tasks.get_model", side_effect=RuntimeError("intercepted")) as get_model:
                     for key in ("test-key-first", "test-key-replacement"):
                         saved = client.post(endpoint, json={"key": key})
                         self.assertEqual(saved.status_code, 200)
@@ -151,7 +158,7 @@ class ProviderSettingsTests(unittest.TestCase):
                         self.assertEqual(get_model.call_args.kwargs["api_key"], key)
                         self.assertNotIn(key, str(config))
 
-                with patch("rsl_web.agentdojo_tasks.get_model", side_effect=RuntimeError("intercepted")) as get_model:
+                with patch("rsl_agentdojo.agentdojo_tasks.get_model", side_effect=RuntimeError("intercepted")) as get_model:
                     config = snapshot(Selection.model_validate(ATTACK), "test", "", clean_key_configured=True)
                     with self.assertRaisesRegex(RuntimeError, "intercepted"):
                         evaluate(config, 1, data, data=data)

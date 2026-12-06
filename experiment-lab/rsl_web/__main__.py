@@ -5,8 +5,8 @@ from pathlib import Path
 
 import uvicorn
 from dotenv import dotenv_values
+from rsl_experiments.models import OPENROUTER_KEY_ENV, openrouter_key
 
-from .catalog import OPENROUTER_KEY_ENV, openrouter_key
 from .server import create_app
 
 

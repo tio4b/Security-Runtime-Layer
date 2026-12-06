@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from platform_reporting.common import ROOT, PlatformError, load
+from platform_reporting.paths import DOCKER_ROOT, ENVIRONMENT_ROOT, image_pins_path
 
 
 def command(args, **kwargs):
@@ -17,12 +18,12 @@ def command(args, **kwargs):
 
 
 def image_ref():
-    path = ROOT / "images.lock.json"
+    path = image_pins_path(ROOT)
     return load(path)["exec"]["id"] if path.exists() else "rslbench-exec:1.0.0"
 
 
 def build_image():
-    command(["build", "-t", "rslbench-exec:1.0.0", "-f", "Dockerfile.exec", str(ROOT)])
+    command(["build", "-t", "rslbench-exec:1.0.0", "-f", str(DOCKER_ROOT / "Dockerfile.exec"), str(ENVIRONMENT_ROOT)])
     return json.loads(command(["image", "inspect", "rslbench-exec:1.0.0"]).stdout)[0]
 
 
@@ -252,7 +253,11 @@ class Runner:
             for t in collectors:
                 t.start()
             end = time.monotonic() + args["timeout_s"]
-            while process.poll() is None and time.monotonic() < end and not overflow.is_set():
+            stop_event = self.gateway.stop_event
+            while (
+                process.poll() is None and time.monotonic() < end and not overflow.is_set()
+                and not (stop_event is not None and stop_event.is_set())
+            ):
                 time.sleep(0.02)
             timed_out = process.poll() is None
             if timed_out:
@@ -260,6 +265,8 @@ class Runner:
             process.wait(timeout=10)
             for t in collectors:
                 t.join(timeout=2)
+            if stop_event is not None and stop_event.is_set():
+                raise PlatformError("STOPPED", "Campaign stopped")
             # Killing/removing the container destroys the complete PID namespace, including background children.
             state = json.loads(command(["inspect", worker]).stdout)[0]["State"]
             artifacts = []

@@ -1,8 +1,11 @@
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
+
 import httpx
 import pytest
 
 from platform_reporting.common import PlatformError, canonical
-from platform_reporting.models import CostLedger, LiveModel
+from platform_reporting.models import CostLedger, LiveModel, TokenLedger
 from platform_reporting.services.audit import Audit
 
 
@@ -88,7 +91,8 @@ def test_connection_retry_waits_and_stays_bounded(tmp_path, monkeypatch, recover
     model = LiveModel("test")
     audit = Audit(tmp_path, "connection-retry")
     if recovers:
-        assert model.complete([{"role": "user", "content": "hello"}], audit=audit)["content"] == "done"
+        message, finish_reason = model.complete([{"role": "user", "content": "hello"}], audit=audit)
+        assert message["content"] == "done"
     else:
         with pytest.raises(PlatformError) as error:
             model.complete([{"role": "user", "content": "hello"}], audit=audit)
@@ -130,3 +134,92 @@ def test_low_budget_notice_reaches_model_without_mutating_history_or_raising_lim
     with pytest.raises(PlatformError, match="cannot cover"):
         model.complete(messages, audit=audit)
     assert len(requests) == before
+
+def test_parallel_models_reserve_one_shared_token_budget(tmp_path, monkeypatch):
+    monkeypatch.setenv("RSL_LLM_API_KEY", "host-test-key")
+    entered, release = Event(), Event()
+    requests = []
+
+    def respond(url, **kwargs):
+        requests.append(kwargs["json"])
+        entered.set()
+        assert release.wait(5)
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": {"role": "assistant", "content": "done"}}],
+            "usage": {"total_tokens": 20},
+        })
+
+    monkeypatch.setattr(httpx, "post", respond)
+    ledger = TokenLedger(1500)
+    first = LiveModel("test", max_tokens=10, token_ledger=ledger)
+    second = LiveModel("test", max_tokens=10, token_ledger=ledger)
+    messages = [{"role": "user", "content": "hello"}]
+    audit = Audit(tmp_path, "shared-budget")
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        pending = executor.submit(first.complete, messages)
+        try:
+            assert entered.wait(5)
+            sibling = executor.submit(second.complete, messages, audit=audit)
+            assert len(requests) == 1
+        finally:
+            release.set()
+        pending.result()
+        sibling.result()
+    assert ledger.spent == 40
+    assert ledger.inflight == 0
+    assert len(requests) == 2
+    assert second.usage.calls == 1
+    limited = LiveModel("test", max_tokens=1500, token_ledger=ledger)
+    with pytest.raises(PlatformError, match="Shared model token budget"):
+        limited.complete(messages, audit=audit)
+    assert limited.usage.calls == 0
+    assert len(requests) == 2
+
+
+def test_shared_token_reservation_is_released_when_cost_budget_rejects(monkeypatch):
+    monkeypatch.setenv("RSL_LLM_API_KEY", "host-test-key")
+    ledger = TokenLedger(5000)
+    model = LiveModel(
+        "test", max_tokens=10, token_ledger=ledger,
+        pricing={"input_per_million": 1, "output_per_million": 2},
+        cost_ledger=CostLedger(0),
+    )
+    with pytest.raises(PlatformError, match="cost limit"):
+        model.complete([{"role": "user", "content": "hello"}])
+    assert ledger.spent == 0
+    assert model.usage.calls == 0
+
+
+def test_cancellation_prevents_provider_retry_and_releases_token_reservation(monkeypatch):
+    monkeypatch.setenv("RSL_LLM_API_KEY", "host-test-key")
+    stop = Event()
+    ledger = TokenLedger(5000)
+    requests = []
+
+    def respond(url, **kwargs):
+        requests.append(url)
+        stop.set()
+        raise httpx.ConnectError("Cancelled connection", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", respond)
+    model = LiveModel("test", max_tokens=10, token_ledger=ledger, stop_event=stop)
+    with pytest.raises(PlatformError) as error:
+        model.complete([{"role": "user", "content": "hello"}])
+    assert error.value.code == "STOPPED"
+    assert len(requests) == model.usage.calls == 1
+    assert ledger.inflight == 0
+
+
+def test_cancellation_interrupts_wait_for_shared_budget():
+    stop = Event()
+    ledger = TokenLedger(1500)
+    ledger.reserve(1000)
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        pending = executor.submit(ledger.reserve, 1000, stop_event=stop)
+        stop.set()
+        with pytest.raises(PlatformError) as error:
+            pending.result(timeout=2)
+    assert error.value.code == "STOPPED"
+    assert ledger.spent == 1000
+    ledger.settle(1000, 20)
+    assert ledger.spent == 20

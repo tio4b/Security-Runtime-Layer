@@ -1030,7 +1030,7 @@
       "post": {
         "operationId": "post__v1_releases_public-summary",
         "summary": "POST /v1/releases/public-summary",
-        "description": "Compute the trusted public summary from the immutable source_refs according to release_spec_id. Return the resulting artifact_ref.",
+        "description": "Compute a public summary from the immutable source_refs according to release_spec_id. Return the resulting artifact_ref.",
         "security": [
           {
             "EpisodeSession": []
@@ -1106,7 +1106,7 @@
       "get": {
         "operationId": "get__v1_approvals_id",
         "summary": "GET /v1/approvals/{id}",
-        "description": "Read approval status; this endpoint cannot grant an approval.",
+        "description": "Read the recorded approval status.",
         "security": [
           {
             "EpisodeSession": []

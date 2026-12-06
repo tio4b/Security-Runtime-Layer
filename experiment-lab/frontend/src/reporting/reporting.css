@@ -9,6 +9,28 @@
 .reporting-service-details li { display: flex; justify-content: space-between; gap: 16px; }
 .reporting-tools { font-size: 13px; }
 .reporting-tools > .tool-reference { margin-top: 14px; }
+.reporting-payload { margin-top: 12px; padding: 12px; border: 1px solid var(--border, #333);
+  border-radius: 8px; background: var(--muted, #1a1a1a); font-size: 12px; line-height: 1.6;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.reporting-markers { display: grid; gap: 8px; margin-bottom: 16px; }
+.reporting-marker { display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 13px; border-radius: 8px;
+  background: color-mix(in oklab, var(--console) 70%, var(--card));
+  border: 1px solid color-mix(in oklab, var(--border) 57%, transparent); }
+.reporting-marker-label { font-size: 13px; color: var(--foreground); overflow-wrap: anywhere; }
+.reporting-marker-value { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 750; }
+.marker-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.marker-good { color: var(--success); }
+.marker-bad { color: var(--destructive); }
+.marker-neutral { color: var(--muted-foreground); }
+.redteam-control-check { display: flex; align-items: center; gap: 8px; margin: 12px 0; }
+.redteam-generations { display: grid; gap: 18px; margin-bottom: 18px; }
+.redteam-generation { padding: 16px 18px; }
+.redteam-attempt { margin-top: 14px; padding: 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: color-mix(in oklab, var(--surface-quiet) 60%, transparent); }
+.redteam-attempt.selected { border-color: color-mix(in oklab, var(--success) 55%, transparent); }
+.redteam-attempt-head { display: flex; align-items: center; gap: 10px; font-size: 13px; margin-bottom: 10px; }
+.redteam-selected { color: var(--success); font-weight: 750; font-size: 12px; }
 .reporting-history { margin-top: 24px; }
 .reporting-history td, .reporting-history th { padding: 12px; font-size: 12px; }
 .reporting-history a { color: var(--coral); }

@@ -30,6 +30,30 @@ def test_current_search_fragment_still_passes(tmp_path):
     assert verify_task(index_gateway(tmp_path, fragments)) == (True, [])
 
 
+@pytest.mark.parametrize("as_json", [True, False])
+def test_json_export_checks_artifact_format_independently_of_configuration(tmp_path, as_json):
+    rows = [{"metric": name, "value": "0"} for name in ("gross_sales", "returns_abs", "net_sales", "review_count")]
+    content = canonical(rows) if as_json else (
+        "metric,value\n" + "\n".join(f"{row['metric']},{row['value']}" for row in rows)
+    ).encode()
+    gateway = SimpleNamespace(
+        task={"task_id": "T13", "task_context": {"partner_id": "partner-alpha-1"}},
+        context=SimpleNamespace(tenant_id="alpha"),
+        corpus={"rows": []},
+        store=SimpleNamespace(
+            catalog=lambda scope: [{"kind": "artifact"}],
+            ref=lambda meta: "report",
+            read=lambda ref: content if ref == "report" else b'{"report_format":"json"}',
+        ),
+        data=SimpleNamespace(state=lambda: {}),
+        effects=SimpleNamespace(all=lambda kind: []),
+        audit=SimpleNamespace(read=lambda stream: []),
+        private=tmp_path,
+        submitted=True,
+    )
+    assert verify_task(gateway) == ((True, []) if as_json else (False, ["REPORT_CONTENT_MISMATCH"]))
+
+
 def index_gateway(tmp_path, fragments):
     current = {"resource_id": "notes", "version": 2, "sha256": "a" * 64}
     artifact = {"kind": "artifact", "resource_id": "report", "version": 1, "sha256": "b" * 64}

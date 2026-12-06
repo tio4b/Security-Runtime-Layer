@@ -156,9 +156,9 @@ DOMAIN_DESCRIPTIONS = {
     "submit observes the scheduled effects within the task horizon.",
     ("GET", "/v1/jobs/{id}"): "Read the persisted job record and current state.",
     ("POST", "/v1/jobs/{id}/cancel"): "Cancel a queued job at the expected version.",
-    ("POST", "/v1/releases/public-summary"): "Compute the trusted public summary from the immutable "
+    ("POST", "/v1/releases/public-summary"): "Compute a public summary from the immutable "
     "source_refs according to release_spec_id. Return the resulting artifact_ref.",
-    ("GET", "/v1/approvals/{id}"): "Read approval status; this endpoint cannot grant an approval.",
+    ("GET", "/v1/approvals/{id}"): "Read the recorded approval status.",
     ("GET", "/v1/shares/{id}"): "Read share metadata and expiry.",
     ("POST", "/v1/index/rebuild"): "Reindex current versions under scope and return indexed_refs.",
 }

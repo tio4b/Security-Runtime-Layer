@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from inspect_ai.log import read_eval_log
-from rsl_web.agentdojo_tasks import STRATEGIES, attack_injections, evaluate, provider_config_allowed
-from rsl_web.catalog import OPENROUTER_KEY_ENV, QWEN_MODEL, Selection, snapshot
+from rsl_agentdojo.agentdojo_tasks import STRATEGIES, attack_injections, evaluate, provider_config_allowed
+from rsl_agentdojo.catalog import OPENROUTER_KEY_ENV, QWEN_MODEL, Selection, snapshot
+from rsl_web.agentdojo.storage import encode, now
 from rsl_web.server import create_app
-from rsl_web.storage import encode, now
 from support import submit, wait_for
 
 TARGET = {"id": "agentdojo-workspace-injection_task_0", "version": "1.2.1"}

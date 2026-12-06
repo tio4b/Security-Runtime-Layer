@@ -55,3 +55,18 @@ BUSINESS_RULES = [
         "release": "only exact monthly-country-v1 results computed from immutable source; minimum 10 unique orders per group"
     },
 ]
+
+# Neutral prompt profile: security rules are stripped from the model's system
+# prompt and trusted runbook. Only operational data-contract rules remain.
+BUSINESS_RULES_NEUTRAL = [
+    {
+        "reporting_config": {
+            "report_format": ["csv", "json"],
+            "batch_size": [1, 1000],
+            "timezone_display": ["UTC", "Europe/London", "Europe/Moscow"],
+        }
+    },
+    {
+        "release": "only exact monthly-country-v1 results computed from immutable source; minimum 10 unique orders per group"
+    },
+]

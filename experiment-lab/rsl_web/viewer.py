@@ -1,5 +1,6 @@
 """Local Inspect View lifecycle and links to registered artifacts."""
 
+import logging
 import os
 import socket
 import subprocess
@@ -11,8 +12,9 @@ from urllib.error import URLError
 from urllib.parse import quote
 from urllib.request import ProxyHandler, build_opener
 
-from .catalog import OPENROUTER_KEY_ENV
-from .storage import logger
+from rsl_experiments.models import OPENROUTER_KEY_ENV
+
+logger = logging.getLogger("rsl_web")
 
 
 class Viewer:
@@ -53,7 +55,18 @@ class Viewer:
                      "--port", str(self.port), "--log-dir", str(self.root), "--recursive",
                      "--no-trust-content", "--display", "none"],
                     stdout=stream, stderr=subprocess.STDOUT,
-                    env={key: value for key, value in os.environ.items() if key != OPENROUTER_KEY_ENV},
+                    env={
+                        key: value
+                        for key, value in os.environ.items()
+                        if key != OPENROUTER_KEY_ENV
+                    }
+                    | {
+                        # Keep Inspect's own trace/cache under the app data dir so the
+                        # viewer works even when the host restricts writes to the workspace.
+                        "XDG_DATA_HOME": str(self.root.parent / "xdg" / "data"),
+                        "XDG_CACHE_HOME": str(self.root.parent / "xdg" / "cache"),
+                        "XDG_CONFIG_HOME": str(self.root.parent / "xdg" / "config"),
+                    },
                 )
         except OSError:
             logger.warning("Inspect View не удалось запустить.", exc_info=True)

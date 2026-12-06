@@ -10,6 +10,8 @@ from decimal import ROUND_HALF_EVEN, Decimal
 from pathlib import Path
 from typing import Any
 
+from platform_reporting.resources import resource_path
+
 
 def json_default(value):
     if isinstance(value, Decimal):
@@ -79,5 +81,5 @@ ROOT = Path(os.environ.get("RSL_ROOT", Path.cwd())).resolve()
 def schema_validate(kind, value):
     import jsonschema
 
-    schema = load(Path(__file__).parent / "schemas" / f"{kind}.schema.json")
+    schema = load(resource_path(f"schemas/{kind}.schema.json"))
     jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(value)
