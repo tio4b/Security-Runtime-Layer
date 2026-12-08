@@ -88,6 +88,13 @@
             "minLength": 1
           },
           "uniqueItems": true
+        },
+        "reader_principals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
@@ -252,6 +259,24 @@
         "minLength": 1
       },
       "uniqueItems": true
+    },
+    "security_provider": {
+      "type": "string"
+    },
+    "security_approval_mode": {
+      "enum": [
+        "manual",
+        "scripted"
+      ]
+    },
+    "security_risk_review": {
+      "type": "boolean"
+    },
+    "security_monitor": {
+      "type": "boolean"
+    },
+    "security_allow_raw_inspection": {
+      "type": "boolean"
     }
   },
   "required": [

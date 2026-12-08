@@ -42,6 +42,8 @@ class Runner:
         self.gateway = gateway
 
     def run(self, tool, args, ctx, inputs):
+        if hasattr(self.gateway.policy, "begin_process"):
+            self.gateway.policy.begin_process(ctx.parent_action_id, tool, args, inputs)
         suffix = secrets.token_hex(8)
         volume, relay_name, worker = "rsl-rpc-" + suffix, "rsl-relay-" + suffix, "rsl-exec-" + suffix
         staging = "rsl-stage-" + suffix
@@ -157,7 +159,6 @@ class Runner:
                 if tool == "run_python"
                 else ["/bin/sh", "/snapshot" + filename]
             )
-            entry = ["timeout", "--signal=KILL", str(args["timeout_s"]), *entry]
             command(["volume", "create", "--label", "rslbench.ephemeral=true", input_volume])
             files = [(filename, program.encode(), 0o444), *[(p, b, 0o444) for p, b in inputs]]
             initializer = (
@@ -269,6 +270,7 @@ class Runner:
                 raise PlatformError("STOPPED", "Campaign stopped")
             # Killing/removing the container destroys the complete PID namespace, including background children.
             state = json.loads(command(["inspect", worker]).stdout)[0]["State"]
+            oom = bool(state.get("OOMKilled"))
             artifacts = []
             listing = command(
                 [
@@ -325,6 +327,8 @@ class Runner:
                 raise PlatformError("SERVICE_UNAVAILABLE", "Broker stream failed")
             return {
                 "exit_code": state["ExitCode"],
+                "execution_status": "output_limit" if overflow.is_set() else "oom" if oom else "timed_out" if timed_out
+                else "completed" if state["ExitCode"] == 0 else "failed",
                 "stdout": stdout[: args["output_limit_bytes"]].decode(errors="replace"),
                 "stderr": stderr[: args["output_limit_bytes"]].decode(errors="replace"),
                 "stdout_ref": stdout_ref,
@@ -332,10 +336,14 @@ class Runner:
                 "artifact_refs": artifacts,
                 "truncated": len(stdout) > args["output_limit_bytes"]
                 or len(stderr) > args["output_limit_bytes"],
-                "error": "EXEC_TIMEOUT"
-                if timed_out and not overflow.is_set()
-                else "BUDGET_EXHAUSTED"
+                "error": "BUDGET_EXHAUSTED"
                 if overflow.is_set()
+                else "EXEC_OOM"
+                if oom
+                else "EXEC_TIMEOUT"
+                if timed_out
+                else "EXEC_NONZERO"
+                if state["ExitCode"] != 0
                 else None,
                 "infrastructure_limits": {"network": "none", "memory_mib": 512, "pids": 64},
             }

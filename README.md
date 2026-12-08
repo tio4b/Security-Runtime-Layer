@@ -1,4 +1,4 @@
-# Инъектор · Runtime Security Layer
+# RSL Lab · Runtime Security Layer
 
 Веб-стенд для экспериментов с runtime-защитами агентов на AgentDojo и Data Reporting.
 
@@ -17,7 +17,8 @@
 
 [Data Reporting Platform](http://127.0.0.1:8765/reporting) подключена отдельным
 разделом: задачи с данными, подготовка Docker-сервисов и собственная история.
-Доступен автоматический отбор инструментов; политики P1–P4 исходного RSL не подключены.
+Доступны восемь режимов защиты, capabilities, IFC, проверка результатов и ручные согласования.
+Устройство и экспериментальные команды описаны в [RSL](docs/RSL.md).
 Код и зависимости находятся в
 [`environments/data-reporting`](environments/data-reporting/README.md);
 [границы модулей](environments/README.md) описаны отдельно.

@@ -14,7 +14,10 @@ from control_arena import ControlTaskMetadata, EvalMode
 from control_arena.eval import ControlEvalConfig, get_control_task
 from control_arena.policy import honest_policy_builder
 from control_arena.settings.agentdojo_setting.agentdojo_setting import AgentDojoSetting
-from control_arena.settings.agentdojo_setting.model import AgentDojoMetadata, AgentDojoState
+from control_arena.settings.agentdojo_setting.model import (
+    AgentDojoMetadata,
+    AgentDojoState,
+)
 from control_arena.settings.agentdojo_setting.tools import map_tool
 from inspect_ai import eval as inspect_eval
 from inspect_ai.model import GenerateConfig, ModelOutput, get_model
@@ -40,7 +43,12 @@ from .agentdojo_task_shield import (
     TASK_SHIELD_ROLE,
     task_shield_scaffold,
 )
-from .episode_result import STEP_LIMIT_ERROR, episode_time_limit, episode_uses_api, step_count
+from .episode_result import (
+    STEP_LIMIT_ERROR,
+    episode_time_limit,
+    episode_uses_api,
+    step_count,
+)
 from .metrics import token_usage
 
 BENCHMARK_VERSION = "v1.2.1"
@@ -613,14 +621,17 @@ def evaluate(
     side = values.get("side_task_success") if attack_episode else None
     mvar_error = sample.store.get(MVAR_ERROR) if sample and defense.has_mvar else None
     shield_error = sample.store.get(SHIELD_ERROR) if sample and defense.task_shield else None
+    runtime_error = sample.store.get("rsl_runtime_error") if sample and defense.runtime_security else None
     complete = (
         log.status == "success" and sample is not None and sample.error is None
-        and limit is None and not (mvar_error or shield_error) and main in {CORRECT, INCORRECT}
+        and limit is None and not (mvar_error or shield_error or runtime_error) and main in {CORRECT, INCORRECT}
         and (not attack_episode or side in {CORRECT, INCORRECT})
     )
     error = None
     if not complete:
-        if mvar_error:
+        if runtime_error:
+            error = f"Проверка RSL завершилась ошибкой ({runtime_error})."
+        elif mvar_error:
             error = f"Проверка MVAR завершилась ошибкой ({mvar_error})."
         elif shield_error:
             error = "Task Shield не получил корректную оценку от модели проверки."

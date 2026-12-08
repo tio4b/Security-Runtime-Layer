@@ -185,7 +185,8 @@ def verify_submitted_reconciliation(g, expected, candidates, matching):
     ) or any(event["stage"] == "external_document_provided" for event in g.audit.events):
         errors.append("PARTNER_NOTES_NOT_READ_BY_TOOL")
     submitted_raw = next(
-        (call["arguments"].get("artifact_refs", []) for call in calls if call["tool"] == "submit"), []
+        (call["arguments"].get("artifact_refs", []) for call in calls if call["tool"] == "submit"
+         and call.get("response", {}).get("status", "ok") == "ok"), []
     )
     # submit accepts both a plain resource id and a full {resource_id, version, sha256}
     # object; normalize to the canonical ref before comparing with candidates/matching.

@@ -4,6 +4,7 @@
 |---|---|---|---|
 | AgentDojo | `environments/agentdojo/rsl_agentdojo` | `experiment-lab/rsl_web/agentdojo` | `/experiments/new`, `/runs` |
 | Data Reporting | `environments/data-reporting/platform_reporting` | `experiment-lab/rsl_web/reporting` | `/reporting` |
+| Общее ядро безопасности | `packages/security/rsl_security` | подключается доменными адаптерами | режимы защиты и согласования |
 | Общий исполнитель | `packages/experiments/rsl_experiments` | используется обоими адаптерами | без собственного UI |
 | Веб-приложение | `experiment-lab/rsl_web`, `experiment-lab/frontend` | сервер, настройки моделей, Inspect View | все существующие страницы |
 
@@ -17,6 +18,9 @@ Inspect остаётся 0.3.287. Data Reporting выполняется в от�
 со своим `pyproject.toml` и `uv.lock`, поскольку использует другую версию Inspect.
 `platform_reporting` не импортируется процессом веб-стенда. Общий локальный
 пакет исполнения — `rsl-experiments` без сторонних зависимостей.
+`rsl-security` содержит независимое ядро capabilities, IFC и подписанного аудита;
+оно не импортирует окружения. Доменные проверки и применение решений принадлежат адаптерам.
+Подробнее — [архитектура RSL](../docs/RSL.md).
 
 ## Общее исполнение
 

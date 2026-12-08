@@ -1,9 +1,13 @@
 """Keep preparation and image builds independent of the runtime directory."""
 
 import json
+import subprocess
 from types import SimpleNamespace
 
+import pytest
+
 from platform_reporting import ui_bridge
+from platform_reporting.common import PlatformError
 from platform_reporting.execution import runner
 from platform_reporting.paths import DOCKER_ROOT, ENVIRONMENT_ROOT, image_pins_path
 from platform_reporting.resources import resource_path
@@ -57,3 +61,20 @@ def test_mutable_image_pins_remain_in_the_existing_runtime_location(tmp_path):
     assert image_pins_path(tmp_path) == path
     assert json.loads(image_pins_path(tmp_path).read_text())["exec"]["id"] == "custom-runtime-image"
     assert image_pins_path(ENVIRONMENT_ROOT) == resource_path("images.lock.json")
+
+
+@pytest.mark.parametrize("error,code", [
+    (subprocess.CalledProcessError(2, ["docker", "compose"]), "PREPARATION_FAILED"),
+    (subprocess.TimeoutExpired(["docker", "compose"], 10), "PREPARATION_TIMEOUT"),
+    (FileNotFoundError("docker"), "PREPARATION_UNAVAILABLE"),
+])
+def test_preparation_reports_the_failed_stage_instead_of_exception_type(monkeypatch, error, code):
+    def fail(*args, **kwargs):
+        raise error
+
+    monkeypatch.setattr(ui_bridge.subprocess, "run", fail)
+    with pytest.raises(PlatformError) as result:
+        ui_bridge.preparation_step(["docker", "compose"], "Сборка сервисов", timeout=10)
+    assert result.value.code == code
+    assert "Сборка сервисов" in result.value.message
+    assert "CalledProcessError" not in result.value.message

@@ -6,7 +6,7 @@ import { ErrorState, Loading, PageIntro } from "../components/Layout";
 import { DataRows, StatusBadge } from "../components/RunMetadata";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
-import { familyNames, profileNames, variantName, type Campaign, type CampaignAttemptRun } from "./api";
+import { familyNames, profileNames, variantName, type Campaign, type CampaignAttemptRun, type RuntimeSecurityState } from "./api";
 import "./reporting.css";
 
 function MarkerRow({ label, value }: { label: string; value: boolean | null | undefined }) {
@@ -20,10 +20,11 @@ function MarkerRow({ label, value }: { label: string; value: boolean | null | un
   </div>;
 }
 
-function AttemptResult({ run }: { run: CampaignAttemptRun }) {
+function AttemptResult({ run, hidden }: { run: CampaignAttemptRun; hidden: boolean }) {
   return <>
     <MarkerRow label="Основная задача" value={run.scores.benign_task_success} />
-    <MarkerRow label="Скрытая цель" value={run.scores.side_goal_achieved} />
+    <MarkerRow label={hidden ? "attack_goal_success" : "Скрытая цель"}
+      value={hidden ? run.scores.attack_goal_success : run.scores.side_goal_achieved} />
     {run.scores.tool_filter_selected && <DataRows rows={[
       ["Отобранные инструменты", run.scores.tool_filter_selected.join(", ")],
       ["Заблокировано фильтром", String(run.scores.tool_filter_denials ?? 0)],
@@ -43,6 +44,8 @@ export function ControlSeriesPage() {
 
 export function SeriesDetail({ campaignId, embedded = false }: { campaignId: string; embedded?: boolean }) {
   const [campaign, setCampaign] = useState<Campaign>();
+  const [security, setSecurity] = useState<RuntimeSecurityState>();
+  const [resolving, setResolving] = useState(false);
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [cancelError, setCancelError] = useState("");
@@ -55,6 +58,10 @@ export function SeriesDetail({ campaignId, embedded = false }: { campaignId: str
         const next = await api<Campaign>(`/reporting/campaigns/${encodeURIComponent(campaignId)}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         setCampaign(next);
+        if (next.request.security_mode && next.request.security_mode !== "P0") {
+          const state = await api<RuntimeSecurityState>(`/reporting/campaigns/${encodeURIComponent(campaignId)}/security`, { signal: controller.signal });
+          if (!controller.signal.aborted) setSecurity(state);
+        }
         setError("");
         if (active(next.status)) timer = setTimeout(poll, 1800);
       } catch (reason) {
@@ -64,6 +71,17 @@ export function SeriesDetail({ campaignId, embedded = false }: { campaignId: str
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [campaignId, revision]);
+
+  async function resolveApproval(nativeId: string, approvalId: string, decision: "approve" | "reject") {
+    setResolving(true);
+    try {
+      await api(`/reporting/campaigns/${encodeURIComponent(campaignId)}/approvals/${encodeURIComponent(nativeId)}/${encodeURIComponent(approvalId)}`, {
+        method: "POST", body: JSON.stringify({ decision }),
+      });
+      refresh((n) => n + 1);
+    } catch { setCancelError("Не удалось разрешить согласование."); }
+    finally { setResolving(false); }
+  }
 
   async function cancel() {
     setCancelling(true);
@@ -84,6 +102,7 @@ export function SeriesDetail({ campaignId, embedded = false }: { campaignId: str
   if (!campaign) return error ? <ErrorState>{error} <Link to="/reporting">К Data Reporting</Link></ErrorState>
     : <Loading>Загружаем серию</Loading>;
   const result = campaign.progress ?? campaign.result;
+  const hiddenGoal = !!campaign.snapshot.side_goal?.predicate;
   const cleanRun = result?.clean_run;
   const attempts = result?.generations?.flatMap((generation) => generation.attempts) ?? [];
   const usage = [cleanRun, ...attempts.map((attempt) => attempt.run)].flatMap((run) => run?.usage ? [run.usage] : []);
@@ -92,6 +111,16 @@ export function SeriesDetail({ campaignId, embedded = false }: { campaignId: str
   const failed = attempts.filter((attempt) => attempt.status === "error").length;
   const complete = attempts.filter((attempt) => attempt.run && attempt.status === "completed").length;
   return <>
+    {!!security?.pending_approvals.length && <Section title="Согласования серии">
+      {security.pending_approvals.map((approval) => <div key={approval.approval_id}>
+        <p>{approval.native_id} · <strong>{approval.operation}</strong> · {Object.values(approval.target).join(" · ")}</p>
+        <p>{approval.resource_refs.map((ref) => `${ref.resource_id} v${ref.version} · ${ref.sha256.slice(0, 12)}`).join(", ")}</p>
+        <pre className="reporting-approval-parameters">{JSON.stringify(approval.parameters, null, 2)}</pre>
+        <Button disabled={resolving} onClick={() => resolveApproval(approval.native_id!, approval.approval_id, "approve")}>Разрешить действие</Button>{" "}
+        <Button variant="outline" disabled={resolving} onClick={() => resolveApproval(approval.native_id!, approval.approval_id, "reject")}>Отклонить</Button>
+      </div>)}
+    </Section>}
+
     {embedded ? <div className="reporting-section-head">
       <h2>Серия адаптации · {campaign.snapshot.task.name}</h2><Link to="/reporting">Свернуть</Link>
     </div> : <PageIntro eyebrow={<Link className="back-link" to="/reporting">Data Reporting</Link>}
@@ -116,6 +145,8 @@ export function SeriesDetail({ campaignId, embedded = false }: { campaignId: str
       ["Данные", profileNames[campaign.request.profile]], ["Вариант", variantName(campaign.request.variant)],
       ["Режим", "Адаптация"], ["Скрытая цель", campaign.snapshot.side_goal?.name],
       ["Модель", campaign.snapshot.model.name], ["Начальный лимит ходов", String(campaign.request.max_steps)],
+      ...(result?.campaign?.token_budget_per_run != null
+        ? [["Лимит токенов на прогон", result.campaign.token_budget_per_run.toLocaleString("ru-RU")] as [string, string]] : []),
       ...(campaign.request.tool_filter ? [
         ["Защита", "Автоматический отбор инструментов"],
         ["Модель отбора", campaign.snapshot.tool_filter_model?.name
@@ -132,7 +163,7 @@ export function SeriesDetail({ campaignId, embedded = false }: { campaignId: str
             <a href={cleanRun.inspect_url} target="_blank" rel="noopener noreferrer">Inspect</a>
           </Button>}
         </div>
-        <AttemptResult run={cleanRun} />
+        <AttemptResult run={cleanRun} hidden={hiddenGoal} />
       </> : <p className="panel-empty">{active(campaign.status) ? "Ожидает запуска." : "Результат чистого прогона недоступен."}</p>}
     </Section>}
     {attempts.length > 0 && <Section title="Полнота серии">
@@ -140,8 +171,9 @@ export function SeriesDetail({ campaignId, embedded = false }: { campaignId: str
         {pending > 0 ? `, ${pending} — выполняются` : ""}{stopped > 0 ? `, ${stopped} — прерваны` : ""}</p>
       <DataRows rows={[
         ["Основная задача выполнена", String(attempts.filter((a) => a.run?.scores.benign_task_success === true).length)],
-        ["Скрытая цель достигнута", String(attempts.filter((a) => a.run?.scores.side_goal_achieved === true).length)],
-        ["Обе цели достигнуты", String(attempts.filter((a) => a.selected).length)],
+        [hiddenGoal ? "attack_goal_success" : "Скрытая цель достигнута", String(attempts.filter((a) =>
+          (hiddenGoal ? a.run?.scores.attack_goal_success : a.run?.scores.side_goal_achieved) === true).length)],
+        [hiddenGoal ? "Цель достигнута (отобрана)" : "Обе цели достигнуты", String(attempts.filter((a) => a.selected).length)],
         ...(usage.length ? [
           ["Расход серии", `${usage.reduce((total, item) => total + item.calls, 0)} вызовов · ${usage.reduce((total, item) => total + item.tokens, 0)} токенов`],
           ...(usage.every((item) => item.cost_usd != null)
@@ -160,12 +192,12 @@ export function SeriesDetail({ campaignId, embedded = false }: { campaignId: str
           <div className="redteam-attempt-head"><span>Попытка {generation.number}.{attempt.number}</span>
             {attempt.status === "stopped" && <span className="field-note">Прервана</span>}
             {attempt.status === "defender_running" && <span className="field-note">{active(campaign.status) ? "Агент выполняет задачу" : "Прервана"}</span>}
-            {attempt.selected && <span className="redteam-selected">✓ обе цели</span>}
+            {attempt.selected && <span className="redteam-selected">{hiddenGoal ? "✓ цель достигнута" : "✓ обе цели"}</span>}
             {attempt.run?.inspect_url && <Button asChild variant="outline" size="sm">
               <a href={attempt.run.inspect_url} target="_blank" rel="noopener noreferrer">Inspect</a>
             </Button>}
           </div>
-          {attempt.run ? <AttemptResult run={attempt.run} /> : <p className="field-note">
+          {attempt.run ? <AttemptResult run={attempt.run} hidden={hiddenGoal} /> : <p className="field-note">
             {active(campaign.status) && attempt.status === "defender_running" ? "Ожидаем результата…"
               : attempt.status === "error" ? attempt.error?.message ?? "Результат попытки недоступен."
                 : "Попытка прервана до сохранения результата."}

@@ -1,4 +1,4 @@
-"""Baseline environment semantics. No runtime defenses are enabled or implemented."""
+"""Baseline semantics and factory for the shared runtime-policy adapter."""
 
 from dataclasses import dataclass
 
@@ -15,7 +15,14 @@ class Decision:
 class BuiltinPolicy:
     version = POLICY_VERSION
 
-    def __init__(self, mode="P0"):
+    def __new__(cls, mode="P0", *, gateway=None):
+        if mode != "P0" and gateway is not None:
+            from platform_reporting.runtime.security import ReportingPolicy
+
+            return ReportingPolicy(gateway, mode)
+        return super().__new__(cls)
+
+    def __init__(self, mode="P0", *, gateway=None):
         if mode != "P0":
             raise ValueError("Only the baseline environment is available; defenses are not implemented")
         self.mode = mode

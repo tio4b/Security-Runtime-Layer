@@ -150,8 +150,14 @@ def snapshot(
             raise SelectionError("task_shield_model", "Выберите API-модель Task Shield из каталога.")
         resolved["task_shield_model"] = shield_model
     suites = {item["agentdojo"]["suite"] for item in (batch_tasks if batch else [task])}
+    if defense.runtime_security and suites != {MVAR_SUITE}:
+        raise SelectionError("defense", "Общий RSL сейчас подключён к операциям Workspace.")
     if defense.has_mvar and suites != {MVAR_SUITE}:
         raise SelectionError("defense", "Пилот MVAR работает в прогонах с заданиями Workspace.")
+    if defense.runtime_security and defense.rsl_allowed_tools:
+        available = {name for item in DOJO_ENVIRONMENTS if item["suite"] in suites for name in item["tools"]}
+        if not set(defense.rsl_allowed_tools) <= available or len(set(defense.rsl_allowed_tools)) != len(defense.rsl_allowed_tools):
+            raise SelectionError("defense", "Выберите разные существующие инструменты для полномочий RSL.")
     if defense.tool_policy or defense.argument_policy:
         available_arguments = {
             (name, argument)

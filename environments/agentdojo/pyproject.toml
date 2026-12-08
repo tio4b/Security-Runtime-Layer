@@ -4,6 +4,7 @@ version = "1.0.0"
 description = "AgentDojo environment, attacks, defenses and Inspect evaluation"
 requires-python = ">=3.12,<3.15"
 dependencies = [
+  "rsl-security",
   "rsl-experiments",
   "control-arena==20.1.1",
   "inspect-ai==0.3.287",
@@ -21,3 +22,5 @@ packages = ["rsl_agentdojo"]
 
 [tool.uv.sources]
 rsl-experiments = { path = "../../packages/experiments", editable = true }
+
+rsl-security = { path = "../../packages/security", editable = true }

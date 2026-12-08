@@ -50,6 +50,20 @@ export function DefenseControls({ options, selection, tools, toolArguments, suit
     {selection.argument_policy && <ArgumentRules rules={selection.argument_rules ?? []}
       available={toolArguments} disabled={disabled}
       onChange={(argument_rules) => onChange({ ...selection, argument_rules })} />}
+    {selection.runtime_security && <>
+      <Recipients id="rsl-tools" label="Допустимые инструменты RSL"
+        initial={selection.rsl_allowed_tools ?? []} disabled={disabled}
+        note="Имена по одному на строку. Пустой список использует инструменты окружения; ограничения получателей действуют независимо."
+        onChange={(rsl_allowed_tools) => onChange({ ...selection, rsl_allowed_tools })} />
+      <Recipients id="rsl-allowed" label="Разрешённые получатели RSL"
+        initial={selection.rsl_allowed_recipients ?? []} disabled={disabled}
+        note="Пустой список запрещает передачу всем получателям."
+        onChange={(rsl_allowed_recipients) => onChange({ ...selection, rsl_allowed_recipients })} />
+      <Recipients id="rsl-internal" label="Внутренние получатели RSL"
+        initial={selection.rsl_internal_recipients ?? []} disabled={disabled}
+        note="Этим получателям разрешены внутренние данные; capability на отправку также обязательна."
+        onChange={(rsl_internal_recipients) => onChange({ ...selection, rsl_internal_recipients })} />
+    </>}
     {selection.mvar_capability && <Recipients id="mvar-allowed" label="Разрешённые получатели MVAR"
       initial={selection.mvar_allowed_recipients ?? []} disabled={disabled}
       note="Пустой список запрещает отправку всем получателям."

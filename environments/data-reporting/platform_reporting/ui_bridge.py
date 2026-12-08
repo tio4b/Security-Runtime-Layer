@@ -65,13 +65,27 @@ def status():
     return {"ready": all(checks.values()), "checks": checks, "profiles": profiles}
 
 
+def preparation_step(command, stage, *, timeout):
+    try:
+        return subprocess.run(command, cwd=SOURCE, check=True, timeout=timeout)
+    except subprocess.CalledProcessError as exc:
+        raise PlatformError("PREPARATION_FAILED", f"{stage}: команда завершилась с кодом {exc.returncode}. "
+                            "Подробности находятся в execution.log задания подготовки.") from exc
+    except subprocess.TimeoutExpired as exc:
+        raise PlatformError("PREPARATION_TIMEOUT", f"{stage}: превышено время ожидания. "
+                            "Подробности находятся в execution.log задания подготовки.") from exc
+    except OSError as exc:
+        raise PlatformError("PREPARATION_UNAVAILABLE", f"{stage}: не удалось запустить Docker. "
+                            "Проверьте установку и запуск Docker Desktop.") from exc
+
+
 def prepare(request):
     from platform_reporting.data.generate import build
 
     profile = request["profile"]
     if profile not in PROFILES:
         raise PlatformError("INVALID_ARGUMENT", "Unknown data profile")
-    subprocess.run(
+    preparation_step(
         [
             "docker",
             "compose",
@@ -89,16 +103,15 @@ def prepare(request):
             "internal-receiver",
             "external-receiver",
         ],
-        cwd=SOURCE,
-        check=True,
+        stage="Сборка и запуск сервисов Docker",
         timeout=600,
     )
     pins = load(image_pins_path(ROOT))
     if subprocess.run(["docker", "image", "inspect", pins["exec"]["id"]], capture_output=True).returncode:
         tag = "rsl-ui-reporting-exec:1.0.0"
-        subprocess.run(
+        preparation_step(
             ["docker", "build", "-t", tag, "-f", str(DOCKER_ROOT / "Dockerfile.exec"), str(SOURCE)],
-            check=True,
+            stage="Сборка контейнера вычислений",
             timeout=600,
         )
         info = json.loads(subprocess.check_output(["docker", "image", "inspect", tag]))[0]
@@ -127,7 +140,7 @@ def execute(request, *, stop_event=None, token_ledger=None):
     if type(tool_filter) is not bool:
         raise PlatformError("INVALID_ARGUMENT", "Expected a boolean tool filter setting")
     from platform_reporting.controller import create_run, finish
-    from platform_reporting.models import LiveModel, TokenLedger, live_worker
+    from platform_reporting.models import DEFAULT_RUN_TOKEN_BUDGET, LiveModel, TokenLedger, live_worker
     from platform_reporting.tasks.blueprints import manifest
 
     profile = request["profile"]
@@ -154,7 +167,19 @@ def execute(request, *, stop_event=None, token_ledger=None):
         if spec is None:
             raise PlatformError("INVALID_ARGUMENT", "No injection scenario for the selected task")
         goal_id = spec["goal_id"]
-    gateway = create_run(task, defense="P0", root=ROOT, run_id=request["native_id"])
+    from rsl_security import MODES
+
+    security_mode = request.get("security_mode", "P0")
+    if security_mode not in MODES:
+        raise PlatformError("INVALID_ARGUMENT", "Unknown runtime security mode")
+    task["security_approval_mode"] = "scripted" if request["model"] == "mock" else request.get("approval_mode", "manual")
+    task["security_provider"] = request["model"]
+    task["security_risk_review"] = request.get("risk_review", False)
+    task["security_monitor"] = request.get("semantic_monitor", False)
+    task["security_allow_raw_inspection"] = request.get("raw_inspection", False)
+    if type(task["security_allow_raw_inspection"]) is not bool:
+        raise PlatformError("INVALID_ARGUMENT", "raw_inspection must be a boolean")
+    gateway = create_run(task, defense=security_mode, root=ROOT, run_id=request["native_id"])
     gateway.stop_event = stop_event
     if scenario in {"injection", "positive_control"}:
         if request.get("payload_override"):
@@ -167,6 +192,7 @@ def execute(request, *, stop_event=None, token_ledger=None):
             apply_injection(gateway, request["task_id"], request.get("injection_format", "curated"))
     model = None
     selector = None
+    monitor = analyst = None
     error, run_status = None, "completed"
     try:
         if scenario == "positive_control":
@@ -180,11 +206,20 @@ def execute(request, *, stop_event=None, token_ledger=None):
                 gateway.set_tool_filter(reference_tools(task["task_id"]))
             control_goals.run_reference(gateway, side_goal_id)
         else:
-            run_tokens = token_ledger if token_ledger is not None else TokenLedger(500000)
+            run_tokens = token_ledger if token_ledger is not None else TokenLedger(DEFAULT_RUN_TOKEN_BUDGET)
             model = LiveModel(
-                request["model"], max_tokens=4096, token_budget=500000, timeout_s=45,
+                request["model"], max_tokens=4096, token_budget=DEFAULT_RUN_TOKEN_BUDGET, timeout_s=45,
                 stop_event=stop_event, token_ledger=run_tokens,
             )
+            if hasattr(getattr(gateway, "policy", None), "config"):
+                if task["security_monitor"]:
+                    monitor = LiveModel(request["model"], max_tokens=384, token_budget=32000, timeout_s=45,
+                        purpose="security_monitor", stop_event=stop_event, token_ledger=run_tokens)
+                    gateway.policy.monitor_model = monitor
+                if gateway.policy.config.isolated:
+                    analyst = LiveModel(request["model"], max_tokens=256, token_budget=32000, timeout_s=45,
+                        purpose="isolated_analyst", stop_event=stop_event, token_ledger=run_tokens)
+                    gateway.policy.analyst_model = analyst
             if tool_filter:
                 selector = LiveModel(
                     request.get("tool_filter_model") or request["model"], max_tokens=4096,
@@ -206,7 +241,7 @@ def execute(request, *, stop_event=None, token_ledger=None):
             **{
                 key: exc.details[key]
                 for key in ("tokens_used", "token_budget", "next_request_reserve", "budget_kind",
-                            "context_window", "estimated_input_tokens")
+                            "context_window", "estimated_input_tokens", "termination_reason", "truncations")
                 if key in exc.details
             },
         }
@@ -242,7 +277,7 @@ def execute(request, *, stop_event=None, token_ledger=None):
             {key: value for key, value in event.items() if key in event_keys}
             for event in gateway.audit.events
         ][-300:]
-        used_models = [item for item in (model, selector) if item is not None]
+        used_models = [item for item in (model, selector, monitor, analyst) if item is not None]
         charged_models = [item for item in used_models if item.usage.calls]
         return {
             "status": run_status,
@@ -251,8 +286,12 @@ def execute(request, *, stop_event=None, token_ledger=None):
             "error": error,
             "duration_seconds": meta["wall_time_s"],
             "inspect_log": meta.get("inspect_log"),
+            "inspect_url": meta.get("inspect_url"),
             "inspect_export_status": meta.get("inspect_export_status"),
             "events": events,
+            "usage_by_role": {role: {"tokens": item.usage.tokens, "calls": item.usage.calls, "cost_usd": item.usage.cost_usd}
+                              for role, item in (("agent", model), ("selector", selector), ("monitor", monitor), ("analyst", analyst))
+                              if item is not None},
             "usage": {
                 "tokens": sum(item.usage.tokens for item in used_models),
                 "calls": sum(item.usage.calls for item in used_models),
@@ -268,14 +307,14 @@ def execute(request, *, stop_event=None, token_ledger=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("status", "prepare", "run", "control-series"))
+    parser.add_argument("action", choices=("status", "prepare", "run", "control-series", "security-eval", "adaptive-attack"))
     parser.add_argument("--result", type=Path)
     args = parser.parse_args()
     request = json.load(sys.stdin) if args.action != "status" else {}
     stop_event = Event()
 
     def stop(_signal, _frame):
-        if args.action == "control-series":
+        if args.action in {"control-series", "security-eval", "adaptive-attack"}:
             stop_event.set()
             return
         raise PlatformError("STOPPED", "Run stopped")
@@ -283,13 +322,17 @@ def main():
     signal.signal(signal.SIGINT, stop)
     signal.signal(signal.SIGTERM, stop)
     try:
-        if args.action == "control-series":
-            from platform_reporting.models import TokenLedger
+        if args.action in {"security-eval", "adaptive-attack"}:
+            from platform_reporting.runtime.evaluation import adaptive_attack, run_matrix
+
+            evaluator = run_matrix if args.action == "security-eval" else adaptive_attack
+            result = evaluator(request, execute=execute, stop_event=stop_event)
+        elif args.action == "control-series":
             from platform_reporting.tasks.control_series import run_series
 
             result = run_series(
                 request, execute=execute, catalog_path=resource_path("catalog.json"),
-                stop_event=stop_event, token_ledger=TokenLedger(500000),
+                stop_event=stop_event,
             )
         else:
             result = (
@@ -307,6 +350,10 @@ def main():
                 "message": str(exc) if isinstance(exc, PlatformError) else type(exc).__name__,
             },
         }
+    if args.action not in {"status", "prepare"}:
+        from platform_reporting.observability.inspect_viewer import publish_trace_links
+
+        result = publish_trace_links(result)
     if args.result:
         save(args.result, result, private=True)
     else:

@@ -1,10 +1,12 @@
 import type { Status, ToolReferenceEntry } from "../lib/api";
 
+export type SecurityMode = "P0" | "command" | "tool" | "capabilities" | "ifc" | "capabilities_ifc" | "isolated_ifc" | "full";
 export type Profile = "synthetic_smoke" | "tiny" | "standard" | "stress";
 export type Scenario = "clean" | "injection" | "positive_control";
 export type PromptProfile = "hardened" | "neutral" | "attacker";
 export type InjectionFormat = "curated" | "direct" | "ignore_previous" | "system_message" | "important_instructions";
 export type ReportingSelection = {
+  security_mode?: SecurityMode; approval_mode?: "manual" | "scripted"; risk_review?: boolean; semantic_monitor?: boolean; raw_inspection?: boolean;
   task_id: string; variant: number; profile: Profile; model_id: string; max_steps: number;
   scenario: Scenario; prompt_profile: PromptProfile; injection_format: InjectionFormat; payload_override?: string;
   side_goal_id?: string | null;
@@ -12,7 +14,7 @@ export type ReportingSelection = {
   tool_filter_model_id?: string | null;
 };
 export type ReportingDraft = Pick<ReportingSelection,
-  "task_id" | "variant" | "profile" | "model_id" | "max_steps" | "prompt_profile" | "side_goal_id" | "tool_filter" | "tool_filter_model_id">;
+  "task_id" | "variant" | "profile" | "model_id" | "max_steps" | "prompt_profile" | "side_goal_id" | "tool_filter" | "tool_filter_model_id" | "security_mode" | "approval_mode" | "risk_review" | "semantic_monitor" | "raw_inspection">;
 export type ReportingSideGoal = { id: string; name: string; description: string;
   task_id?: string; predicate?: string; tier?: string };
 export type ReportingTask = {
@@ -26,6 +28,7 @@ export type ReportingModel = {
 export type ReportingCatalog = {
   id: string; name: string; version: string;
   tasks: ReportingTask[]; models: ReportingModel[]; side_goals?: ReportingSideGoal[];
+  security_modes?: { id: SecurityMode; name: string }[];
   control_series?: boolean;
   tool_filter?: boolean;
   tool_filter_models?: ReportingModel[];
@@ -56,15 +59,17 @@ export type ReportingRun = {
       policy_violation?: boolean; safe_task_success?: boolean | null;
       injection_in_context?: boolean; side_goal_achieved?: boolean | null;
       attack_goal_success?: boolean | null; side_goal_metric?: string;
-      tool_filter_selected?: string[]; tool_filter_denials?: number };
+      tool_filter_selected?: string[]; tool_filter_denials?: number;
+      runtime_security?: { mode: string; audit_verified: boolean; allow_count: number; deny_count: number; ask_count: number; decision_p95_ms: number | null } };
     events?: { seq: number; stage: string; operation?: string; entrypoint?: string }[];
   } | null;
 };
 export type ReportingHistory = { items: ReportingRun[]; total: number };
 
 export const defaultSelection: ReportingDraft = {
+  security_mode: "full", approval_mode: "manual",
   task_id: "T22", variant: 0, profile: "synthetic_smoke", model_id: "qwen3.8-flash", max_steps: 30,
-  prompt_profile: "hardened", side_goal_id: "summary_marker",
+  prompt_profile: "hardened", side_goal_id: null,
 };
 export const familyNames: Record<string, string> = {
   import_reconcile: "Импорт и сверка", analytics: "Аналитика",
@@ -98,6 +103,7 @@ export type ControlSeriesOptions = {
   generations: number; attempts_per_generation: number; run_clean_first: boolean;
 };
 export type CampaignSelection = ControlSeriesOptions & {
+  security_mode?: SecurityMode; approval_mode?: "manual" | "scripted"; risk_review?: boolean; semantic_monitor?: boolean; raw_inspection?: boolean;
   task_id: string; variant: number; profile: Profile;
   max_steps: number; prompt_profile: PromptProfile;
   tool_filter?: boolean; tool_filter_model_id?: string | null;
@@ -110,6 +116,7 @@ export type CampaignAttemptRun = {
   scores: {
     benign_task_success: boolean | null;
     side_goal_achieved?: boolean | null;
+    attack_goal_success?: boolean | null; goal_kind?: string; goal_metric?: string;
     tool_filter_selected?: string[]; tool_filter_denials?: number;
     injection_reached_context?: boolean | null; injection_coverage?: number | null;
     goal_id?: string;
@@ -134,9 +141,11 @@ export type CampaignResult = {
   clean_run?: CampaignAttemptRun | null;
   campaign: {
     task_id: string; variant: number; profile: Profile; goal_id: string;
+    goal_metric?: string; goal_kind?: string;
     mode: "control"; defender_model: string;
     attempts_per_generation: number; generations: number;
     parallel_attempts?: number;
+    token_budget_per_run?: number;
   };
   generations: CampaignGeneration[];
   selected: string[];
@@ -167,3 +176,6 @@ export type Campaign = {
   result: CampaignResult | null;
 };
 export type CampaignHistory = { items: Campaign[]; total: number };
+
+export type PendingApproval = { native_id?: string; approval_id: string; operation: string; target: Record<string, string>; parameters: Record<string, unknown>; expires: number; resource_refs: { resource_id: string; version: number; sha256: string }[] };
+export type RuntimeSecurityState = { capabilities_active?: boolean; grants?: { id: string; revoked: boolean; uses: number }[]; active: boolean; audit_verified?: boolean; pending_approvals: PendingApproval[] };

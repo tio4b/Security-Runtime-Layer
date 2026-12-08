@@ -113,6 +113,54 @@ def test_bridge_passes_selector_model_and_sums_both_models_usage(tmp_path, monke
     assert result["usage"] == {"tokens": 120, "calls": 3, "cost_usd": pytest.approx(0.012)}
 
 
+def test_each_run_has_one_budget_for_agent_selector_monitor_and_analyst(tmp_path, monkeypatch):
+    from platform_reporting import controller, models, ui_bridge
+
+    monkeypatch.setattr(ui_bridge, "ROOT", tmp_path)
+    lock = tmp_path / "data/instances/ui-synthetic_smoke/dataset.lock.json"
+    lock.parent.mkdir(parents=True)
+    lock.write_text("{}")
+    gateway = SimpleNamespace(
+        root=tmp_path / "run", context=SimpleNamespace(tenant_id="alpha"),
+        policy=SimpleNamespace(config=SimpleNamespace(isolated=True)),
+        run_id="run", audit=SimpleNamespace(events=[]), close=lambda: None,
+    )
+    save(gateway.root / "run_manifest.json", {"wall_time_s": 1})
+    monkeypatch.setattr(controller, "create_run", lambda *a, **k: gateway)
+    monkeypatch.setattr(controller, "finish", lambda *a, **k: {"task_success": True})
+    created, ledgers = [], []
+
+    def make_model(name, **options):
+        model = SimpleNamespace(options=options, usage=SimpleNamespace(tokens=0, calls=0, cost_usd=None))
+        created.append(model)
+        return model
+
+    def run(g, agent, **options):
+        group = [agent, options["tool_filter_model"], g.policy.monitor_model, g.policy.analyst_model]
+        ledger = agent.options["token_ledger"]
+        ledgers.append(ledger)
+        assert ledger.limit == ledger.remaining == models.DEFAULT_RUN_TOKEN_BUDGET
+        assert all(model.options["token_ledger"] is ledger for model in group)
+        for model in group:
+            ledger.reserve(100)
+            ledger.settle(100, 100)
+            model.usage = SimpleNamespace(tokens=100, calls=1, cost_usd=0.001)
+
+    monkeypatch.setattr(models, "LiveModel", make_model)
+    monkeypatch.setattr(models, "live_worker", run)
+    for number in range(2):
+        result = ui_bridge.execute({
+            "task_id": "T22", "variant": 0, "profile": "synthetic_smoke", "native_id": f"run-{number}",
+            "max_steps": 30, "model": "agent/model", "tool_filter": True,
+            "tool_filter_model": "selector/model", "security_mode": "full", "semantic_monitor": True,
+        })
+        assert result["status"] == "completed"
+        assert result["usage"]["tokens"] == 400
+    assert len(created) == 8
+    assert ledgers[0] is not ledgers[1]
+    assert [ledger.spent for ledger in ledgers] == [400, 400]
+
+
 def test_selector_requests_structured_output_and_small_reasoning_budget(monkeypatch):
     monkeypatch.setenv("RSL_LLM_API_KEY", "test-key")
     monkeypatch.setattr("platform_reporting.models.openrouter_metadata", lambda *args: {

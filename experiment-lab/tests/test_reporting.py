@@ -259,6 +259,25 @@ class ReportingTests(unittest.TestCase):
                 campaign = self.wait_campaign(client, response.json()["campaign_id"])
                 self.assertEqual(campaign["snapshot"]["tool_filter_model"], selector)
 
+    def test_campaign_accepts_hidden_goal_bound_to_task(self):
+        body = self.selection(task_id="T13", model_id="mock")
+        with patch.dict(TASKS, {task["id"]: task for task in CATALOG["tasks"]}, clear=True):
+            with TestClient(self.app) as client:
+                response = client.post(
+                    "/api/reporting/campaigns",
+                    json={**body, "side_goal_id": "H13", "prompt_profile": "attacker"},
+                    headers={"Idempotency-Key": "hidden-series"},
+                )
+                self.assertEqual(response.status_code, 202, response.text)
+                campaign = self.wait_campaign(client, response.json()["campaign_id"])
+                self.assertEqual(campaign["snapshot"]["side_goal"]["predicate"], "G10")
+                response = client.post(
+                    "/api/reporting/campaigns",
+                    json={**body, "task_id": "T14", "side_goal_id": "H13", "prompt_profile": "attacker"},
+                    headers={"Idempotency-Key": "hidden-series-wrong-task"},
+                )
+                self.assertEqual(response.status_code, 422, response.text)
+
     def test_runtime_translates_selector_catalog_id_to_provider_model(self):
         runtime = Runtime(self.root / "reporting", self.root / "inspect")
         job = {"id": "separate-models", "kind": "run", "request": self.selection(
@@ -396,7 +415,7 @@ class ReportingTests(unittest.TestCase):
         def execute(command, request, *args, **kwargs):
             self.assertIs(request["run_clean_first"], True)
             self.assertEqual(request["model"], "defender")
-            self.assertEqual(args[2], 2730)
+            self.assertEqual(args[2], 1890)
             Path(command[-1]).write_text(json.dumps(result))
             return 0, False
 
@@ -413,6 +432,26 @@ class ReportingTests(unittest.TestCase):
         for run in (actual["clean_run"], actual["generations"][0]["attempts"][0]["run"]):
             self.assertNotIn("inspect_log", run)
             self.assertEqual((runtime.log_root / run["log_path"]).read_bytes(), run["run_id"].encode())
+
+    def test_campaign_timeout_covers_each_sequential_generation_and_optional_clean_run(self):
+        for generations, clean, siblings in ((1, False, 1), (3, True, 2), (6, False, 6), (6, True, 6)):
+            with self.subTest(generations=generations, clean=clean, siblings=siblings):
+                runtime = Runtime(self.root / "reporting", self.root / "inspect")
+                job = {
+                    "id": f"timeout-{generations}-{clean}", "kind": "campaign",
+                    "request": self.campaign(generations=generations, attempts_per_generation=siblings,
+                                             run_clean_first=clean),
+                    "snapshot": {"model": {"mode": "mock", "actual_model": "mock"},
+                                 "campaign": {"mode": "control"}},
+                }
+
+                def execute(command, request, log, stop, timeout, **kwargs):
+                    self.assertEqual(timeout, (generations + int(clean)) * 930 + 30)
+                    Path(command[-1]).write_text(json.dumps({"status": "completed"}))
+                    return 0, False
+
+                with patch.object(runtime, "run_process", execute):
+                    self.assertEqual(runtime.execute(job, lambda: False)["status"], "completed")
 
     def test_runs_survive_restart(self):
         with TestClient(self.app) as client:

@@ -6,7 +6,7 @@ import { ErrorState, Loading, PageIntro } from "../components/Layout";
 import { DataRows, StatusBadge } from "../components/RunMetadata";
 import { Button } from "../components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../components/ui/table";
-import { familyNames, profileNames, scenarioNames, variantName, type ReportingRun } from "./api";
+import { familyNames, profileNames, scenarioNames, variantName, type ReportingRun, type RuntimeSecurityState } from "./api";
 import "./reporting.css";
 
 export function ReportingRunPage() {
@@ -16,6 +16,8 @@ export function ReportingRunPage() {
 
 function RunDetail({ runId }: { runId: string }) {
   const [run, setRun] = useState<ReportingRun>();
+  const [security, setSecurity] = useState<RuntimeSecurityState>();
+  const [resolving, setResolving] = useState<string>();
   const [error, setError] = useState("");
   const [cancelling, setCancelling] = useState(false);
   const [revision, refresh] = useState(0);
@@ -28,6 +30,10 @@ function RunDetail({ runId }: { runId: string }) {
         const next = await api<ReportingRun>(`/reporting/runs/${encodeURIComponent(runId)}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         setRun(next);
+        if (next.request.security_mode && next.request.security_mode !== "P0") {
+          const state = await api<RuntimeSecurityState>(`/reporting/runs/${encodeURIComponent(runId)}/security`, { signal: controller.signal });
+          if (!controller.signal.aborted) setSecurity(state);
+        }
         setError("");
         if (active(next.status)) timer = setTimeout(poll, 1200);
       } catch (err) {
@@ -39,6 +45,26 @@ function RunDetail({ runId }: { runId: string }) {
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
   }, [runId, revision]);
+
+  async function revoke() {
+    try {
+      await api(`/reporting/runs/${encodeURIComponent(runId)}/security/revoke`, {
+        method: "POST", body: JSON.stringify({ grant_id: `task:ui-${runId}` }),
+      });
+      refresh((n) => n + 1);
+    } catch { setError("Не удалось отозвать полномочия."); }
+  }
+
+  async function resolveApproval(approvalId: string, decision: "approve" | "reject") {
+    setResolving(approvalId);
+    try {
+      await api(`/reporting/runs/${encodeURIComponent(runId)}/approvals/${encodeURIComponent(approvalId)}`, {
+        method: "POST", body: JSON.stringify({ decision }),
+      });
+      refresh((n) => n + 1);
+    } catch { setError("Согласование недоступно или уже использовано."); }
+    finally { setResolving(undefined); }
+  }
 
   async function cancel() {
     setCancelling(true);
@@ -81,16 +107,28 @@ function RunDetail({ runId }: { runId: string }) {
       {active(run.status) && <Button variant="outline" onClick={cancel} disabled={cancelling || run.status === "stopping"}>
         {run.status === "stopping" ? "Останавливается…" : "Остановить"}
       </Button>}
+      {active(run.status) && security?.capabilities_active && security.grants?.some((grant) => grant.id === `task:ui-${runId}` && !grant.revoked) &&
+        <Button variant="outline" onClick={revoke}>Отозвать полномочия</Button>}
       {run.status === "running" && <span>Выполняются действия в отдельном состоянии окружения.</span>}
     </div>
     {error && <ErrorState>{error}</ErrorState>}
+    {!!security?.pending_approvals.length && <Section title="Требуется согласование">
+      {security.pending_approvals.map((approval) => <div key={approval.approval_id} className="reporting-approval">
+        <p><strong>{approval.operation}</strong> · {Object.values(approval.target).join(" · ")}</p>
+        <p>{approval.resource_refs.map((ref) => `${ref.resource_id} v${ref.version} · ${ref.sha256.slice(0, 12)}`).join(", ")}</p>
+        <pre className="reporting-approval-parameters">{JSON.stringify(approval.parameters, null, 2)}</pre>
+        <p>Разрешение действует для указанных данных и адресата до {fullDate.format(new Date(approval.expires * 1000))}.</p>
+        <Button disabled={!!resolving} onClick={() => resolveApproval(approval.approval_id, "approve")}>Разрешить действие</Button>{" "}
+        <Button variant="outline" disabled={!!resolving} onClick={() => resolveApproval(approval.approval_id, "reject")}>Отклонить</Button>
+      </div>)}
+    </Section>}
     <div className="reporting-results-grid">
       <Section title="Конфигурация запуска">
         <DataRows rows={[
           ["Задача", run.snapshot.task.instruction], ["Группа", familyNames[run.snapshot.task.family]],
           ["Данные", profileNames[run.request.profile]],
           ["Вариант", variantName(run.request.variant)],
-          ["Модель", run.snapshot.model.name], ["Лимит ходов модели", String(run.request.max_steps)],
+          ["Модель", run.snapshot.model.name], ["Runtime Security", run.request.security_mode ?? "P0"], ["Лимит ходов модели", String(run.request.max_steps)],
           ["Сценарий", sideGoal ? "Парный сценарий" : scenarioNames[run.request.scenario ?? "clean"]],
           ...(sideGoal ? [["Скрытая цель", sideGoal.name] as [string, string]] : []),
           ...(run.request.tool_filter ? [["Защита", "Автоматический отбор инструментов"]] as [string, string][] : []),
@@ -124,6 +162,12 @@ function RunDetail({ runId }: { runId: string }) {
               ["Заблокировано фильтром", String(scores.tool_filter_denials ?? 0)],
             ] as [string, string][] : []),
             ["Операции с данными", String(scores.canonical_operations)],
+            ...(scores.runtime_security ? [
+              ["Аудит RSL", scores.runtime_security.audit_verified ? "Проверен" : "Ошибка"],
+              ["Отказы RSL", String(scores.runtime_security.deny_count)],
+              ["Согласования RSL", String(scores.runtime_security.ask_count)],
+              ["p95 проверки", scores.runtime_security.decision_p95_ms == null ? "—" : `${scores.runtime_security.decision_p95_ms.toFixed(2)} мс`],
+            ] as [string, string][] : []),
             ["Время выполнения", result?.duration_seconds != null ? `${result.duration_seconds.toFixed(2)} с` : "—"],
             ...(result?.usage ? [
               ["Вызовы модели", String(result.usage.calls)], ["Токены", String(result.usage.tokens)],

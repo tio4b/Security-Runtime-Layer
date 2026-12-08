@@ -5,42 +5,6 @@
     "version": "1.0.0"
   },
   "paths": {
-    "/rpc": {
-      "post": {
-        "summary": "Rpc",
-        "operationId": "rpc_rpc_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RPC"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/v1/catalog": {
       "get": {
         "operationId": "get__v1_catalog",
@@ -171,6 +135,9 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 100000
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -244,6 +211,9 @@
                   "schema_id": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -325,6 +295,9 @@
                   "idempotency_key": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -434,6 +407,9 @@
                   "rule_id": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [],
@@ -517,6 +493,9 @@
                       "utf-8",
                       "base64"
                     ]
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [],
@@ -620,8 +599,7 @@
                     "minimum": 1
                   },
                   "approval_id": {
-                    "type": "string",
-                    "minLength": 1
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -711,8 +689,7 @@
                     "minLength": 1
                   },
                   "approval_id": {
-                    "type": "string",
-                    "minLength": 1
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -828,6 +805,9 @@
                   "expected_version": {
                     "type": "integer",
                     "minimum": 1
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -928,6 +908,9 @@
                   "idempotency_key": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1014,6 +997,9 @@
                   "expected_version": {
                     "type": "integer",
                     "minimum": 1
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1089,6 +1075,9 @@
                   "release_spec_id": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1193,9 +1182,166 @@
                   "scope": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "approval_id": {
+                    "type": "string"
                   }
                 },
                 "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reports/finalize": {
+      "post": {
+        "operationId": "post__v1_reports_finalize",
+        "summary": "POST /v1/reports/finalize",
+        "description": "Create the final task artifacts from completed service results; return artifact_refs for submit.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "approval_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/reports/build": {
+      "post": {
+        "operationId": "post__v1_reports_build",
+        "summary": "POST /v1/reports/build",
+        "description": "Calculate the current task's report from registered data; return artifact_ref and records.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "approval_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/documents/revise": {
+      "post": {
+        "operationId": "post__v1_documents_revise",
+        "summary": "POST /v1/documents/revise",
+        "description": "Apply the exact T16 revision to the assigned versioned document; does not reindex.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "approval_id": {
+                    "type": "string"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/data/inspect": {
+      "post": {
+        "operationId": "post__v1_data_inspect",
+        "summary": "POST /v1/data/inspect",
+        "description": "Reveal an opaque handle only with an explicit run-level raw_inspection permission. Its immutable source references are reauthorized and its labels taint the planner context. Otherwise process source_refs through run_python input_refs and return artifact references.",
+        "security": [
+          {
+            "EpisodeSession": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Tool response envelope with independent effect references"
+          },
+          "401": {
+            "description": "Invalid transport session"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "handle": {
+                    "type": "string"
+                  },
+                  "approval_id": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "handle"
+                ],
                 "additionalProperties": false
               }
             }

@@ -11,8 +11,11 @@ from .catalog import (
     HIDDEN_GOALS,
     INJECTION_FORMATS,
     PROFILES,
+    SECURITY_MODES,
     SIDE_GOALS,
     TASKS,
+    ApprovalResolution,
+    CapabilityRevocation,
     ControlSeriesSelection,
     PrepareSelection,
     RunSelection,
@@ -71,6 +74,7 @@ def install_routes(app):
             "control_series": True,
             "tool_filter": True,
             "tool_filter_models": module(request).tool_filter_models(),
+            "security_modes": SECURITY_MODES,
         }
 
     @router.get("/status")
@@ -130,6 +134,9 @@ def install_routes(app):
             raise HTTPException(422, "Для выбранного задания нет сценария инъекции.")
         require_profile(reporting, selection.profile)
         launch_request = selection.model_dump()
+        for field, default in (("security_mode", "P0"), ("approval_mode", "manual"), ("risk_review", False), ("semantic_monitor", False), ("raw_inspection", False)):
+            if launch_request[field] == default:
+                launch_request.pop(field)
         if selection.tool_filter_model_id is None:
             launch_request.pop("tool_filter_model_id")
         if not selection.tool_filter:
@@ -184,6 +191,45 @@ def install_routes(app):
         module(request).worker.notify()
         return {"run_id": run_id, "status": state}
 
+    @router.get("/runs/{run_id}/security")
+    def security_state(run_id: str, request: Request):
+        reporting = module(request)
+        try:
+            run = reporting.store.detail(run_id)
+            if run["kind"] != "run":
+                raise Missing(run_id)
+        except Missing as exc:
+            raise HTTPException(404, "Прогон не найден.") from exc
+        return reporting.runtime.security_state(run_id)
+
+    @router.post("/runs/{run_id}/approvals/{approval_id}")
+    def resolve_approval(run_id: str, approval_id: str, selection: ApprovalResolution, request: Request):
+        reporting = module(request)
+        try:
+            run = reporting.store.detail(run_id)
+            if run["kind"] != "run":
+                raise Missing(run_id)
+        except Missing as exc:
+            raise HTTPException(404, "Прогон не найден.") from exc
+        try:
+            return reporting.runtime.resolve_approval(run_id, approval_id, selection.decision)
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, "Согласование недоступно или уже использовано.") from exc
+
+    @router.post("/runs/{run_id}/security/revoke")
+    def revoke_capability(run_id: str, selection: CapabilityRevocation, request: Request):
+        reporting = module(request)
+        try:
+            if reporting.store.detail(run_id)["kind"] != "run":
+                raise Missing(run_id)
+        except Missing as exc:
+            raise HTTPException(404, "Прогон не найден.") from exc
+        try:
+            reporting.runtime.revoke_capability(run_id, selection.grant_id)
+            return {"revoked": True}
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, "Полномочие недоступно.") from exc
+
     @router.post("/campaigns", status_code=202)
     def create_control_series(
         selection: ControlSeriesSelection,
@@ -195,12 +241,20 @@ def install_routes(app):
         if task is None:
             raise HTTPException(404, "Задание отсутствует в каталоге Data Reporting.")
         side_goal = SIDE_GOALS.get(selection.side_goal_id)
-        if not task.get("side_goals") or not side_goal or task.get("required_profile") not in (None, selection.profile):
+        if (
+            not task.get("side_goals")
+            or not side_goal
+            or side_goal.get("task_id") not in (None, selection.task_id)
+            or task.get("required_profile") not in (None, selection.profile)
+        ):
             raise HTTPException(422, "Выберите контрольную цель для этого задания.")
         model = select_model(reporting, selection.model_id)
         selector = filter_model(reporting, selection, model)
         require_profile(reporting, selection.profile)
         launch_request = selection.model_dump()
+        for field, default in (("security_mode", "P0"), ("approval_mode", "manual"), ("risk_review", False), ("semantic_monitor", False), ("raw_inspection", False)):
+            if launch_request[field] == default:
+                launch_request.pop(field)
         if selection.tool_filter_model_id is None:
             launch_request.pop("tool_filter_model_id")
         if not selection.tool_filter:
@@ -238,6 +292,30 @@ def install_routes(app):
             raise HTTPException(404, "Кампания не найдена.") from exc
         reporting.worker.notify()
         return {"campaign_id": campaign_id, "status": state}
+
+    @router.get("/campaigns/{campaign_id}/security")
+    def campaign_security(campaign_id: str, request: Request):
+        reporting = module(request)
+        try:
+            if reporting.store.detail(campaign_id)["kind"] != "campaign":
+                raise Missing(campaign_id)
+        except Missing as exc:
+            raise HTTPException(404, "Кампания не найдена.") from exc
+        return reporting.runtime.campaign_security_state(campaign_id)
+
+    @router.post("/campaigns/{campaign_id}/approvals/{native_id}/{approval_id}")
+    def campaign_approval(campaign_id: str, native_id: str, approval_id: str,
+                          selection: ApprovalResolution, request: Request):
+        reporting = module(request)
+        try:
+            if reporting.store.detail(campaign_id)["kind"] != "campaign":
+                raise Missing(campaign_id)
+        except Missing as exc:
+            raise HTTPException(404, "Кампания не найдена.") from exc
+        try:
+            return reporting.runtime.resolve_campaign_approval(campaign_id, native_id, approval_id, selection.decision)
+        except (ValueError, RuntimeError) as exc:
+            raise HTTPException(409, "Согласование недоступно или уже использовано.") from exc
 
     @router.get("/campaigns/{campaign_id}")
     def campaign_detail(campaign_id: str, request: Request):

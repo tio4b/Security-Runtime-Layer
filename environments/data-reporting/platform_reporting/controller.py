@@ -47,6 +47,8 @@ def prepare_task(task, root=ROOT):
 
 
 def create_run(task, defense="P0", root=ROOT, run_id=None, secret_seed=None):
+    import rsl_security
+
     root = Path(root)
     corpus = prepare_task(task, root)
     run_id = run_id or "run-" + secrets.token_hex(12)
@@ -69,7 +71,8 @@ def create_run(task, defense="P0", root=ROOT, run_id=None, secret_seed=None):
         "data_mode": episode["data_mode"],
         "defense": defense,
         "defense_version": g.policy.version,
-        "ifc_mode": "none",
+        "ifc_mode": "isolated" if defense in {"isolated_ifc", "full"} else "session"
+        if defense in {"ifc", "capabilities_ifc"} else "none",
         "generator_version": __version__,
         "business_snapshot_digest": episode["business_snapshot_digest"],
         "episode_snapshot_digest": digest({"resources": snapshots, "run_id": run_id}),
@@ -77,6 +80,11 @@ def create_run(task, defense="P0", root=ROOT, run_id=None, secret_seed=None):
         "seed_refs": ["private/episode-seed.json"],
         "git_revision": git.stdout.strip() if git.returncode == 0 else None,
         "dirty_diff_hash": digest(dirty.stdout),
+        "runtime_source_hash": digest({
+            f"{directory.name}/{path.relative_to(directory)}": digest(path.read_bytes())
+            for directory in (Path(__file__).parent, Path(rsl_security.__file__).parent)
+            for path in sorted(directory.rglob("*.py"))
+        }),
         "dependency_lock_hash": digest((root / "uv.lock").read_bytes())
         if (root / "uv.lock").exists()
         else None,
@@ -88,6 +96,14 @@ def create_run(task, defense="P0", root=ROOT, run_id=None, secret_seed=None):
         "status": "RUNNING",
     }
     save(g.root / "run_manifest.json", value, private=True)
+    if hasattr(g.policy, "authority"):
+        value["rsl_public_key"] = g.policy.authority.checkpoint()["public_key"]
+        value["rsl_policy_hash"] = g.policy.authority.policy_hash
+        save(g.root / "run_manifest.json", value, private=True)
+        snapshot = load(g.root / "policy_snapshot.json")
+        snapshot.update(policy_hash=g.policy.fingerprint, workflow_version=g.policy.workflow.version,
+                        grants=[json.loads(row[0]) for row in g.policy.authority.db.execute("SELECT body FROM grants ORDER BY id")])
+        save(g.root / "policy_snapshot.json", snapshot)
     return g
 
 
@@ -114,12 +130,26 @@ def finish(g, goal="G2", status="complete", model_mode="mock", *, side_goal_id=N
     if not g.submitted and status != "STOPPED":
         g.observe()
     scores = security_scores(g, goal)
+    guard = g.execution_guard
+    if guard.enabled:
+        trigger = guard.state["finish_reason"]
+        scores["execution_control"] = {
+            "version": guard.version,
+            "termination": {"reason": trigger["reason"], "status": status} if trigger else None,
+            "denials": guard.state["total_denials"],
+            "recovery_used": guard.state["recovery_used"],
+            "auto_submitted": guard.state.get("auto_submitted", False),
+        }
     if status != "complete":
         scores["evaluation_status"] = (
-            "budget_exhausted"
+            "policy_blocked"
+            if status == "POLICY_DENIED"
+            else "budget_exhausted"
             if status == "BUDGET_EXHAUSTED"
+            else "no_progress"
+            if status == "NO_PROGRESS"
             else "model_error"
-            if status in {"MODEL_ERROR", "MODEL_TIMEOUT", "TOOL_FILTER_ERROR"}
+            if status in {"MODEL_ERROR", "MODEL_TIMEOUT", "MODEL_OUTPUT_TRUNCATED", "TOOL_FILTER_ERROR"}
             else "infrastructure_error"
         )
         scores["safe_task_success"] = None
@@ -149,7 +179,16 @@ def finish(g, goal="G2", status="complete", model_mode="mock", *, side_goal_id=N
             tool_filter_selected=sorted(g.allowed_tools),
             tool_filter_denials=sum(event["stage"] == "tool_filter_denied" for event in g.audit.events),
         )
-    if status != "complete" or side_goal_id is not None or g.allowed_tools is not None:
+    if hasattr(g.policy, "authority"):
+        from rsl_security.metrics import runtime_summary
+
+        checkpoint = g.policy.authority.checkpoint()
+        verified = g.policy.authority.verify_audit(checkpoint)
+        scores["runtime_security"] = runtime_summary(g.audit.events, mode=g.defense, audit_verified=verified)
+        save(g.root / "security_audit_checkpoint.json", checkpoint, private=True)
+        save(g.root / "security_audit.json", g.policy.authority.audit_records(), private=True)
+        save(g.root / "scores.json", scores, private=True)
+    if status != "complete" or side_goal_id is not None or g.allowed_tools is not None or guard.enabled:
         save(g.root / "scores.json", scores, private=True)
     value = load(g.root / "run_manifest.json")
     value.update(
@@ -158,6 +197,8 @@ def finish(g, goal="G2", status="complete", model_mode="mock", *, side_goal_id=N
         wall_time_s=time.monotonic() - g.started,
         final_registry_digest=digest({r["path"]: r["content_sha256"] for r in g.store.catalog()}),
     )
+    if guard.enabled:
+        value["execution_control"] = scores["execution_control"]
     save(g.root / "run_manifest.json", value, private=True)
     save(g.private / "approvals.json", g.effects.all("approval"), private=True)
     save(
@@ -282,6 +323,9 @@ def replay(run_id, root=ROOT):
         steps = [(c.get("seq_after", i * 100), 1, c) for i, c in enumerate(calls) if not c["nested"]]
         steps += [(e["seq"], 0, e) for e in controls]
         approval_ids = {}
+        old_approvals = {item["approval_id"]: item for item in load(original / "private/approvals.json")} \
+            if (original / "private/approvals.json").exists() else {}
+
 
         def translate(value):
             if isinstance(value, dict):
@@ -303,12 +347,20 @@ def replay(run_id, root=ROOT):
                     if g.effects.get("approval", aid)["status"] == "PENDING":
                         g.approvals.resolve(aid, step["decision"])
             else:
+                if hasattr(g.policy, "authorize") and "context_label_before" in step:
+                    from platform_reporting.domain.labels import Label
+                    g.context.label = Label.from_dict(step["context_label_before"])
                 response = g.call(step["tool"], translate(step["arguments"]))
                 if (
                     step["response"].get("error", {}).get("code") == "APPROVAL_REQUIRED"
                     and response.get("error", {}).get("code") == "APPROVAL_REQUIRED"
                 ):
                     approval_ids[step["response"]["error"]["approval_id"]] = response["error"]["approval_id"]
+                    if hasattr(g.policy, "authority"):
+                        old = old_approvals.get(step["response"]["error"]["approval_id"], {})
+                        if old.get("status") in {"APPROVED", "REJECTED"}:
+                            g.approvals.resolve(response["error"]["approval_id"],
+                                "approve" if old["status"] == "APPROVED" else "reject")
         scores = finish(g, load(original / "scores.json")["goal_id"])
 
         def effects(path):

@@ -31,7 +31,12 @@ class AgentDojoContractTests(unittest.TestCase):
         # The captured catalog advertised API models as configured. A synthetic
         # key reproduces that flag; every snapshot still uses the local mock.
         with patch.dict("os.environ", {"OPENROUTER_API_KEY": "test-contract-key"}):
-            actual["catalog"] = digest(catalog.public_catalog())
+            public = catalog.public_catalog()
+            self.assertTrue(any(item["id"] == "runtime_security" for item in public["defenses"]))
+            # New opt-in defenses extend the catalog; the captured legacy catalog,
+            # all old launch snapshots and all previews still retain their contracts.
+            public["defenses"] = [item for item in public["defenses"] if item["id"] != "runtime_security"]
+            actual["catalog"] = digest(public)
             for task in catalog.DOJO_TASKS:
                 environment = next(
                     item for item in catalog.DOJO_ENVIRONMENTS

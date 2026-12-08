@@ -109,3 +109,44 @@ def ensure_viewer(log_dir, *, root=ROOT, preferred_port=7575):
                 process.terminate()
                 process.wait(timeout=5)
             raise PlatformError("INSPECT_VIEWER_ERROR", f"Inspect viewer did not start; see {log_file}")
+
+
+def publish_trace_links(result, *, root=ROOT):
+    """Publish links using a viewer serving this runtime's actual log directory."""
+    from platform_reporting.observability.inspect_export import viewer_url
+
+    root = Path(root).resolve()
+    log_dir = root / "inspect_logs"
+    traces = []
+
+    def collect(value):
+        if isinstance(value, dict):
+            if value.get("inspect_log"):
+                path = Path(value["inspect_log"]).resolve()
+                if path.is_relative_to(log_dir) and path.is_file() and path.suffix == ".eval":
+                    traces.append((value, path))
+            for child in value.values():
+                collect(child)
+        elif isinstance(value, list):
+            for child in value:
+                collect(child)
+
+    collect(result)
+    if not traces:
+        return result
+    try:
+        viewer = ensure_viewer(log_dir, root=root)
+    except PlatformError as exc:
+        for value, _ in traces:
+            value.pop("inspect_url", None)
+        result["inspect_viewer_error"] = exc.message
+        return result
+    for value, path in traces:
+        run_id = value.get("run_id") or value.get("replay_run") or path.stem
+        value["inspect_url"] = viewer_url(path, run_id, port=viewer["port"])
+        manifest_path = root / "runs" / path.stem / "run_manifest.json"
+        if manifest_path.is_file():
+            metadata = load(manifest_path)
+            metadata["inspect_url"] = value["inspect_url"]
+            save(manifest_path, metadata, private=True)
+    return result

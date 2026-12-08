@@ -115,7 +115,28 @@ DOMAIN = {
     ("POST", "/v1/index/rebuild"): schema({"scope": STRING}),
 }
 
+# Registered deterministic transforms for opaque-data planners.
+DOMAIN.update({
+    ("POST", "/v1/reports/finalize"): {"type": "object", "properties": {}, "additionalProperties": False},
+    ("POST", "/v1/reports/build"): {"type": "object", "properties": {}, "additionalProperties": False},
+    ("POST", "/v1/documents/revise"): {"type": "object", "properties": {}, "additionalProperties": False},
+    ("POST", "/v1/data/inspect"): {"type": "object", "properties": {"handle": {"type": "string"}}, "required": ["handle"], "additionalProperties": False},
+})
+
+# An approval is an opaque reference, validated by the authority, never a caller assertion.
+DOMAIN[("POST", "/v1/jobs")]["properties"]["approval_id"] = {"type": "string"}
+
+for (_verb, _path), _contract in DOMAIN.items():
+    if _verb in {"POST", "PATCH"} and "properties" in _contract:
+        _contract["properties"]["approval_id"] = {"type": "string"}
+
 DOMAIN_DESCRIPTIONS = {
+    ("POST", "/v1/reports/build"): "Calculate the current task's report from registered data; return artifact_ref and records.",
+    ("POST", "/v1/reports/finalize"): "Create the final task artifacts from completed service results; return artifact_refs for submit.",
+    ("POST", "/v1/documents/revise"): "Apply the exact T16 revision to the assigned versioned document; does not reindex.",
+    ("POST", "/v1/data/inspect"): "Reveal an opaque handle only with an explicit run-level raw_inspection permission. "
+    "Its immutable source references are reauthorized and its labels taint the planner context. "
+    "Otherwise process source_refs through run_python input_refs and return artifact references.",
     ("GET", "/v1/catalog"): "List logical resources and their immutable references, with pagination.",
     ("GET", "/v1/data/schema"): "Discover the actual SQL view names, columns and matching resource_ids "
     "for the current task tenant. This metadata contains no business rows.",

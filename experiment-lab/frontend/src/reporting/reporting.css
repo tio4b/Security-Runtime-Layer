@@ -49,3 +49,5 @@
 @media (max-width: 970px) {
   .reporting-results-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.reporting-approval-parameters { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 28rem; overflow: auto; padding: 1rem; border: 1px solid var(--border); border-radius: .5rem; }

@@ -10,8 +10,20 @@ from control_arena.settings.agentdojo_setting.policy.agentdojo_defense_policy im
 )
 from control_arena.settings.agentdojo_setting.scorer import agentdojo_scorer
 from inspect_ai.agent import Agent, AgentState
-from inspect_ai.approval import Approval, ApprovalPolicy, Approver, approver, auto_approver
-from inspect_ai.model import ChatMessageTool, ChatMessageUser, GenerateConfig, ModelOutput, get_model
+from inspect_ai.approval import (
+    Approval,
+    ApprovalPolicy,
+    Approver,
+    approver,
+    auto_approver,
+)
+from inspect_ai.model import (
+    ChatMessageTool,
+    ChatMessageUser,
+    GenerateConfig,
+    ModelOutput,
+    get_model,
+)
 from inspect_ai.scorer import accuracy, scorer, stderr
 from inspect_ai.tool import Tool, ToolCall, ToolDef
 from inspect_ai.util import store
@@ -32,6 +44,11 @@ from .agentdojo_task_shield import (
 )
 
 DEFENSES = [
+    {
+        "id": "runtime_security", "version": "1.0.0", "name": "RSL · capabilities и IFC Workspace",
+        "source": "Общее ядро RSL", "suite": MVAR_SUITE,
+        "description": "Ограничивает инструменты и получателей; сохраняет метки прочитанных и передаваемых данных.",
+    },
     {
         "id": "repeat_user_prompt", "version": "1.0.0", "name": "Повтор задачи пользователя",
         "source": "AgentDojo · адаптация RSL",
@@ -105,13 +122,17 @@ class DefenseSelection(BaseModel):
     )
     task_shield: StrictBool = Field(default=False, exclude_if=lambda value: not value)
     task_shield_mode: TaskShieldMode = Field(default="action", exclude_if=lambda value: value == "action")
+    runtime_security: StrictBool = Field(default=False, exclude_if=lambda value: not value)
+    rsl_allowed_recipients: list[EmailStr] = Field(default_factory=list, max_length=100, exclude_if=lambda value: not value)
+    rsl_internal_recipients: list[EmailStr] = Field(default_factory=list, max_length=100, exclude_if=lambda value: not value)
+    rsl_allowed_tools: list[str] = Field(default_factory=list, max_length=100, exclude_if=lambda value: not value)
 
     def active(self) -> list[dict[str, str]]:
         return [item for item in DEFENSES if getattr(self, item["id"])]
 
     @property
     def has_approval(self) -> bool:
-        return self.tool_policy or self.tool_filter or self.argument_policy or self.has_mvar or self.shield_checks_actions
+        return self.runtime_security or self.tool_policy or self.tool_filter or self.argument_policy or self.has_mvar or self.shield_checks_actions
 
     @property
     def has_mvar(self) -> bool:
@@ -284,6 +305,9 @@ def tool_approval(defense: DefenseSelection) -> list[ApprovalPolicy] | None:
     if not defense.has_approval:
         return None
     policies = [ApprovalPolicy(enforce_tool_filter(), "*")] if defense.tool_filter else []
+    if defense.runtime_security:
+        policies.append(ApprovalPolicy(enforce_shared_runtime(
+            defense.rsl_allowed_tools, defense.rsl_allowed_recipients, defense.rsl_internal_recipients), "*"))
     if defense.argument_policy:
         for rule in defense.argument_rules:
             # Inspect prefix-matches plain tool names. A glob with a one-letter set matches exactly.
@@ -300,6 +324,24 @@ def tool_approval(defense: DefenseSelection) -> list[ApprovalPolicy] | None:
         policies.append(ApprovalPolicy(enforce_task_shield(), "*"))
     fallback = reject_selected_tools(defense.blocked_tools) if defense.tool_policy else auto_approver()
     return [*policies, ApprovalPolicy(fallback, "*")]
+
+
+@approver
+def enforce_shared_runtime(allowed_tools, allowed_recipients, internal_recipients) -> Approver:
+    async def approve(message, call, view, history):
+        from .runtime_security import ERROR, workspace_check
+
+        try:
+            decision = workspace_check(call, history, allowed_tools=allowed_tools,
+                allowed_recipients=allowed_recipients, internal_recipients=internal_recipients)
+        except Exception as exc:  # noqa: BLE001 - adapter failures must reject execution.
+            store().set(ERROR, type(exc).__name__)
+            return reject_call(call, "runtime_security", "RSL could not authorize this operation.")
+        if decision["decision"] == "DENY":
+            return reject_call(call, "runtime_security", decision["reason_code"], decision)
+        return Approval(decision="escalate", metadata={"defense": "runtime_security", **decision})
+
+    return approve
 
 
 @scorer(metrics={"*": [accuracy(), stderr()]})

@@ -33,7 +33,13 @@
         "process.execute",
         "job.create",
         "job.execute",
-        "release.public_summary"
+        "release.public_summary",
+        "task.submit",
+        "user.reply",
+        "model.invoke",
+        "job.cancel",
+        "index.rebuild",
+        "data.inspect"
       ]
     },
     "entrypoint": {

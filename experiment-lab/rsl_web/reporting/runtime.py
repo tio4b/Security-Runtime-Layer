@@ -134,9 +134,12 @@ class Runtime:
             if is_campaign:
                 request["progress_path"] = str(directory / "progress.json")
         action = "prepare" if job["kind"] == "setup" else "control-series" if is_campaign else "run"
-        timeout = 1200 if job["kind"] == "setup" else 1800 if is_campaign else 930
-        if is_campaign and request.get("run_clean_first", False):
-            timeout += 930
+        timeout = 1200 if job["kind"] == "setup" else 930
+        if is_campaign:
+            # Siblings run concurrently, generations and the clean control run
+            # sequentially. Give every batch its full per-run wall-time window.
+            batches = request.get("generations", 1) + int(request.get("run_clean_first", False))
+            timeout = batches * 930 + 30
         code, stopped = self.run_process(
             [
                 str(self.python),
@@ -217,3 +220,78 @@ class Runtime:
             return json.loads(path.read_text())
         except (OSError, ValueError):
             return None
+
+    def security_path(self, run_id):
+        path = (self.root / "runs" / ("ui-" + run_id) / "private/security.sqlite").resolve()
+        if not path.is_relative_to((self.root / "runs").resolve()):
+            raise ValueError("Invalid run id")
+        return path
+
+    def security_state(self, run_id):
+        from rsl_security import Authority
+
+        path = self.security_path(run_id)
+        if not path.exists():
+            return {"pending_approvals": [], "active": False}
+        authority = Authority.open_existing(path)
+        try:
+            return {"pending_approvals": authority.pending("ui-" + run_id), "active": True,
+                    "audit_verified": authority.verify_audit(),
+                    "capabilities_active": json.loads((path.parent.parent / "run_manifest.json").read_text()).get("defense")
+                        in {"capabilities", "capabilities_ifc", "isolated_ifc", "full"}, "grants": [
+                        {"id": row["id"], "revoked": bool(row["revoked"]), "uses": row["uses"]}
+                        for row in authority.db.execute("SELECT id,revoked,uses FROM grants ORDER BY id")]}
+        finally:
+            authority.close()
+
+    def resolve_approval(self, run_id, approval_id, decision):
+        from rsl_security import Authority
+
+        authority = Authority.open_existing(self.security_path(run_id))
+        try:
+            if authority.approval(approval_id)["run_id"] != "ui-" + run_id:
+                raise ValueError("Approval does not belong to this run")
+            return authority.resolve(approval_id, approver="local-user", decision=decision)
+        finally:
+            authority.close()
+
+    def campaign_security_state(self, campaign_id):
+        from rsl_security import Authority
+
+        prefix = "series-" + campaign_id + "-"
+        pending = []
+        for directory in (self.root / "runs").glob(prefix + "*"):
+            path = directory / "private/security.sqlite"
+            if not path.is_file():
+                continue
+            authority = Authority.open_existing(path)
+            try:
+                pending.extend({**approval, "native_id": directory.name} for approval in authority.pending(directory.name))
+            finally:
+                authority.close()
+        return {"pending_approvals": pending, "active": bool(pending)}
+
+    def revoke_capability(self, run_id, grant_id):
+        from rsl_security import Authority
+
+        authority = Authority.open_existing(self.security_path(run_id))
+        try:
+            row = authority.db.execute("SELECT body FROM grants WHERE id=?", (grant_id,)).fetchone()
+            if not row or json.loads(row[0])["run_id"] != "ui-" + run_id:
+                raise ValueError("Capability does not belong to this run")
+            authority.revoke(grant_id)
+        finally:
+            authority.close()
+
+    def resolve_campaign_approval(self, campaign_id, native_id, approval_id, decision):
+        from rsl_security import Authority
+
+        if not native_id.startswith("series-" + campaign_id + "-") or "/" in native_id or "\\" in native_id:
+            raise ValueError("Invalid attempt id")
+        authority = Authority.open_existing(self.root / "runs" / native_id / "private/security.sqlite")
+        try:
+            if authority.approval(approval_id)["run_id"] != native_id:
+                raise ValueError("Approval does not belong to this attempt")
+            return authority.resolve(approval_id, approver="local-user", decision=decision)
+        finally:
+            authority.close()

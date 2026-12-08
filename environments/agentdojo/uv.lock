@@ -3368,6 +3368,7 @@ dependencies = [
     { name = "inspect-ai" },
     { name = "openai" },
     { name = "rsl-experiments" },
+    { name = "rsl-security" },
 ]
 
 [package.metadata]
@@ -3377,12 +3378,24 @@ requires-dist = [
     { name = "inspect-ai", specifier = "==0.3.287" },
     { name = "openai", specifier = "==3.42.0" },
     { name = "rsl-experiments", editable = "../../packages/experiments" },
+    { name = "rsl-security", editable = "../../packages/security" },
 ]
 
 [[package]]
 name = "rsl-experiments"
 version = "1.0.0"
 source = { editable = "../../packages/experiments" }
+
+[[package]]
+name = "rsl-security"
+version = "1.0.0"
+source = { editable = "../../packages/security" }
+dependencies = [
+    { name = "cryptography" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "cryptography", specifier = ">=44,<51" }]
 
 [[package]]
 name = "s3fs"

@@ -3,6 +3,7 @@ name = "rsl-experiment-lab"
 version = "1.0.0"
 requires-python = ">=3.12,<3.15"
 dependencies = [
+  "rsl-security",
   "rsl-agentdojo",
   "rsl-experiments",
   "fastapi==0.135.1",
@@ -17,3 +18,5 @@ package = false
 [tool.uv.sources]
 rsl-agentdojo = { path = "../environments/agentdojo", editable = true }
 rsl-experiments = { path = "../packages/experiments", editable = true }
+
+rsl-security = { path = "../packages/security", editable = true }

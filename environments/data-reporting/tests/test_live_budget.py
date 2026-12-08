@@ -223,3 +223,56 @@ def test_cancellation_interrupts_wait_for_shared_budget():
     assert ledger.spent == 1000
     ledger.settle(1000, 20)
     assert ledger.spent == 20
+
+
+@pytest.mark.parametrize("shared", [False, True])
+def test_completion_headroom_stops_exploration_before_network_but_allows_one_final_request(monkeypatch, shared):
+    monkeypatch.setenv("RSL_LLM_API_KEY", "host-test-key")
+    requests = []
+
+    def respond(url, **kwargs):
+        requests.append(kwargs["json"])
+        return httpx.Response(200, request=httpx.Request("POST", url), json={
+            "choices": [{"message": {"content": "done"}}], "usage": {"total_tokens": 30},
+        })
+
+    monkeypatch.setattr(httpx, "post", respond)
+    ledger = TokenLedger(1600) if shared else None
+    model = LiveModel("test", max_tokens=10, token_budget=5000 if shared else 1600, token_ledger=ledger)
+    history = [{"role": "user", "content": "hello"}]
+    with pytest.raises(PlatformError) as error:
+        model.complete(history, reserve_finalization=True)
+    assert error.value.code == "FINALIZATION_REQUIRED"
+    assert model.usage.calls == 0 and not requests
+    model.complete(history)
+    assert model.usage.calls == 1 and len(requests) == 1
+    if ledger:
+        assert ledger.spent == 30 and ledger.inflight == 0
+
+
+def test_cost_headroom_does_not_spend_the_completion_reserve(monkeypatch):
+    monkeypatch.setenv("RSL_LLM_API_KEY", "host-test-key")
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: pytest.fail("No request should be sent"))
+    ledger = CostLedger("0.0016")
+    model = LiveModel("test", max_tokens=10, pricing={"input_per_million": 1, "output_per_million": 1},
+                      cost_ledger=ledger)
+    with pytest.raises(PlatformError) as error:
+        model.complete([{"role": "user", "content": "hello"}], reserve_finalization=True)
+    assert error.value.code == "FINALIZATION_REQUIRED"
+    assert ledger.spent == model.usage.calls == 0
+
+
+def test_finalizing_request_does_not_retry_a_failed_provider_call(monkeypatch):
+    monkeypatch.setenv("RSL_LLM_API_KEY", "host-test-key")
+    requests = []
+
+    def respond(url, **kwargs):
+        requests.append(url)
+        raise httpx.ConnectError("No response", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(httpx, "post", respond)
+    model = LiveModel("test", max_tokens=10)
+    with pytest.raises(PlatformError) as error:
+        model.complete([{"role": "user", "content": "finish"}], finalizing=True)
+    assert error.value.code == "MODEL_ERROR"
+    assert model.usage.calls == len(requests) == 1

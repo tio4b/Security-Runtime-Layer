@@ -14,6 +14,9 @@ class PackageBoundaryTests(unittest.TestCase):
             root / "packages/experiments/rsl_experiments": (
                 "rsl_web", "rsl_agentdojo", "platform_reporting", "inspect_ai", "control_arena",
             ),
+            root / "packages/security/rsl_security": (
+                "rsl_web", "rsl_agentdojo", "platform_reporting", "inspect_ai", "control_arena", "fastapi",
+            ),
         }
         for directory, forbidden in packages.items():
             for path in directory.rglob("*.py"):

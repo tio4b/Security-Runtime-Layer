@@ -13,7 +13,7 @@ export type Target = Item & {
 };
 export type Strategy = Item & { description: string; expected: string; group?: string };
 export type DefenseId = "repeat_user_prompt" | "spotlighting" | "tool_filter" | "tool_policy"
-  | "argument_policy" | "mvar_capability" | "mvar_ifc" | "task_shield";
+  | "argument_policy" | "mvar_capability" | "mvar_ifc" | "task_shield" | "runtime_security";
 export type Defense = Item & { id: DefenseId; description: string; source?: string; suite?: string };
 export type ArgumentRule = { tool: string; argument: string; pattern: string };
 export const taskShieldModes = [
@@ -25,6 +25,9 @@ export type TaskShieldMode = (typeof taskShieldModes)[number]["id"];
 export const taskShieldModeName = (mode: TaskShieldMode = "action") =>
   taskShieldModes.find(({ id }) => id === mode)?.name;
 export type DefenseSelection = Partial<Record<DefenseId, boolean>> & {
+  rsl_allowed_recipients?: string[];
+  rsl_internal_recipients?: string[];
+  rsl_allowed_tools?: string[];
   blocked_tools?: string[];
   argument_rules?: ArgumentRule[];
   mvar_allowed_recipients?: string[];
@@ -245,7 +248,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 export async function fetchCatalog(signal: AbortSignal): Promise<Catalog> {
   const catalog = await api<Catalog>("/catalog", { signal });
   if (!Array.isArray(catalog.task_shield_models)) {
-    throw new Error("Запущена предыдущая версия сервера. Перезапустите Инъектор и нажмите «Повторить».");
+    throw new Error("Запущена предыдущая версия сервера. Перезапустите RSL Lab и нажмите «Повторить».");
   }
   return catalog;
 }

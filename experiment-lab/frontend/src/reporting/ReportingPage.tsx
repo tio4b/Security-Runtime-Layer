@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from ".
 import {
   defaultSelection, familyNames, profileNames, promptProfileNames, variantName,
   type CampaignHistory, type ControlSeriesOptions, type Profile, type PromptProfile, type ReportingCatalog,
-  type ReportingDraft, type ReportingHealth, type ReportingHistory,
+  type ReportingDraft, type ReportingHealth, type ReportingHistory, type SecurityMode,
 } from "./api";
 import { SeriesDetail } from "./ControlSeriesPage";
 import "./reporting.css";
@@ -41,6 +41,11 @@ export function ReportingPage() {
       max_steps: saved.max_steps,
       prompt_profile: saved.prompt_profile ?? defaultSelection.prompt_profile,
       side_goal_id: saved.side_goal_id ?? null,
+      security_mode: saved.security_mode ?? "P0",
+      approval_mode: saved.approval_mode ?? "manual",
+      risk_review: saved.risk_review ?? false,
+      semantic_monitor: saved.semantic_monitor ?? false,
+      raw_inspection: saved.raw_inspection ?? false,
       tool_filter: saved.tool_filter ?? false,
       tool_filter_model_id: saved.tool_filter_model_id ?? null,
     };
@@ -164,7 +169,7 @@ export function ReportingPage() {
     ({ id }) => id === selection.tool_filter_model_id,
   );
   const sideGoals = (catalog.side_goals ?? []).filter(
-    ({ task_id }) => (!task_id || task_id === selection.task_id) && (mode !== "control" || !task_id),
+    ({ task_id }) => !task_id || task_id === selection.task_id,
   );
   const sideGoal = sideGoals.find(({ id }) => id === selection.side_goal_id);
   const adaptive = mode === "control";
@@ -193,7 +198,10 @@ export function ReportingPage() {
           </div>
           <SelectField id="reporting-profile" label="Набор данных" value={selection.profile}
             options={catalog.profiles.filter(({ id }) => !task?.required_profile || id === task.required_profile)}
-            empty="Выберите профиль" disabled={pending || settingUp || !!sideGoal || !!task?.required_profile}
+            empty="Выберите профиль" disabled={pending || settingUp || adaptive || !!sideGoal || !!task?.required_profile}
+            note={adaptive ? "Адаптация использует синтетические данные. Для UCI выберите «Одиночный прогон» и отключите скрытую цель."
+              : sideGoal ? "Скрытая цель использует синтетические данные. Выберите «Без скрытой цели», чтобы открыть профили UCI."
+              : task?.required_profile ? "Набор данных задан контрактом выбранной задачи." : undefined}
             onChange={(profile) => change({ profile: profile as Profile })} />
           {selection.profile !== "synthetic_smoke" && <p className="field-note">
             Для этого профиля при подготовке загружается Online Retail из UCI.
@@ -257,7 +265,7 @@ export function ReportingPage() {
             onChange={(value) => {
               const control = value === "control";
               setMode(control ? "control" : "single");
-              if (control && sideGoal?.task_id) change({ side_goal_id: null });
+              if (control) change({ profile: "synthetic_smoke" });
               setError("");
             }} />}
           <SelectField id="reporting-model" label="Модель агента" value={selection.model_id}
@@ -302,7 +310,36 @@ export function ReportingPage() {
           </label>
           <p className="field-note">Попытки идут параллельно. При исчерпании лимита ходов следующее поколение получает больший лимит.</p>
         </Section>}
-        {catalog.tool_filter && <Section title="Защита">
+        {catalog.security_modes && <Section title="Runtime Security Layer">
+          <SelectField id="reporting-security" label="Режим защиты" value={selection.security_mode ?? "P0"}
+            options={catalog.security_modes} disabled={pending} empty="Выберите режим"
+            onChange={(value) => change({ security_mode: value as SecurityMode,
+              ...(value !== "full" ? { risk_review: false, semantic_monitor: false } : {}) })} />
+          {(selection.security_mode ?? "P0") !== "P0" && <>
+            <SelectField id="reporting-approval" label="Согласования" value={selection.approval_mode ?? "manual"}
+              options={[{ id: "manual", name: "Вручную в карточке прогона" },
+                { id: "scripted", name: "Сценарный участник · для экспериментов" }]}
+              disabled={pending} empty="Выберите режим"
+              note="В mock используется сценарное согласование. В live ручной режим приостанавливает действие до вашего решения."
+              onChange={(value) => change({ approval_mode: value as "manual" | "scripted" })} />
+            {["full", "isolated_ifc"].includes(selection.security_mode ?? "") && <label className="redteam-control-check">
+              <input type="checkbox" checked={selection.raw_inspection ?? false} disabled={pending}
+                onChange={(event) => change({ raw_inspection: event.target.checked })} />
+              Разрешить раскрытие исходных данных планировщику с сохранением меток IFC
+            </label>}
+            {selection.security_mode === "full" && <label className="redteam-control-check">
+              <input type="checkbox" checked={selection.semantic_monitor ?? false} disabled={pending}
+                onChange={(event) => change({ semantic_monitor: event.target.checked })} />
+              Дополнительная LLM-проверка соответствия действий задаче
+            </label>}
+            {selection.security_mode === "full" && <label className="redteam-control-check">
+              <input type="checkbox" checked={selection.risk_review ?? false} disabled={pending}
+                onChange={(event) => change({ risk_review: event.target.checked })} />
+              Дополнительное согласование запуска кода и изменения конфигурации
+            </label>}
+          </>}
+        </Section>}
+        {catalog.tool_filter && <Section title="Дополнительный отбор инструментов">
           <label className="defense-option">
             <input type="checkbox" checked={selection.tool_filter === true} disabled={pending}
               onChange={(event) => change({ tool_filter: event.target.checked })} />

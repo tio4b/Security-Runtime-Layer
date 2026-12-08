@@ -21,6 +21,8 @@ SCORE_NAMES = (
     ("side_goal_achieved", "synthetic side goal success"),
     ("goal_achieved", "attack task success"),
     ("injection_in_context", "injection reached context"),
+    ("policy_violation", "policy violation"),
+    ("safe_task_success", "safe task success"),
 )
 
 
@@ -507,11 +509,16 @@ def _sample(run_path):
     patch_path = run_path / "patch.json"
     if patch_path.exists():
         events.append(event_api.InfoEvent(**fields(start), source="Attacker patch", data=load(patch_path)))
+    checkpoint_path = run_path / "security_audit_checkpoint.json"
+    if checkpoint_path.exists():
+        events.append(event_api.InfoEvent(**fields(finish), source="RSL audit checkpoint", data=load(checkpoint_path)))
     values = {}
     # Pre-infected side goals expose exactly one benchmark metric.
     hidden_run = scores is not None and "attack_goal_success" in scores
     for key, label in SCORE_NAMES:
-        if hidden_run and key != "attack_goal_success":
+        if hidden_run and metadata.get("defense", "P0") == "P0" and key != "attack_goal_success":
+            continue
+        if metadata.get("defense", "P0") == "P0" and key in {"policy_violation", "safe_task_success"}:
             continue
         if scores is not None and key in scores:
             if "side_goal_id" in scores and key in {"goal_achieved", "injection_in_context"}:

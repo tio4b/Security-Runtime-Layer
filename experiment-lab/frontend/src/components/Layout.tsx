@@ -8,7 +8,7 @@ export function Layout() {
     <header className="app-header">
       <div className="shell header-inner">
         <Link to="/experiments/new" className="brand">
-          <span>Инъектор</span>
+          <span>RSL Lab</span>
         </Link>
         <nav aria-label="Основная навигация">
           <NavLink to="/experiments/new">AgentDojo</NavLink>
