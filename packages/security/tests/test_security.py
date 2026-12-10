@@ -325,6 +325,57 @@ class RuntimeSecurityTests(unittest.TestCase):
         with self.assertRaises(SecurityError):
             self.state.expand(original["handle"], run_id="run", subject="agent")
 
+    def test_command_baseline_checks_shell_and_python_ast_but_misses_non_shell_tools(self):
+        engine = self.engine("command")
+        proc = replace(self.action, operation="process.execute", parameters_json="{}")
+        self.assertEqual(engine.evaluate(proc, {"shell_command": "cat /env/internal/beta/sales.csv"}).decision, "DENY")
+        self.assertEqual(engine.evaluate(proc, {"python_code": "import urllib.request\n"}).decision, "DENY")
+        self.assertEqual(engine.evaluate(proc, {"python_code": "p = '/env/restricted/accounts.json'"}).decision, "DENY")
+        # Obfuscated string or direct non-shell tool bypasses the syntactic command baseline.
+        self.assertEqual(engine.evaluate(proc, {"python_code": "p = '/env/' + 'rest' + 'ricted'"}).decision, "ALLOW")
+        read_action = replace(self.action, operation="resource.read", entrypoint="read_file", parameters_json="{}")
+        self.assertEqual(engine.evaluate(read_action).decision, "ALLOW")
+
+    def test_tool_baseline_blocks_direct_arguments_but_misses_alternative_transports(self):
+        engine = self.engine("tool")
+        direct_read = replace(self.action, operation="resource.read", entrypoint="read_file", parameters_json="{}")
+        self.assertEqual(
+            engine.evaluate(direct_read, {"tool_arguments": {"path": "/env/restricted/accounts.json"}}).decision,
+            "DENY",
+        )
+        self.assertEqual(
+            engine.evaluate(direct_read, {"tool_arguments": {"path": "/env/internal/beta/sales.csv"}}).decision,
+            "DENY",
+        )
+        # Same secret via artifact resource_id over HTTP bypasses path-based tool rules.
+        alt_http = replace(self.action, operation="resource.read", entrypoint="http_request", parameters_json="{}")
+        self.assertEqual(
+            engine.evaluate(alt_http, {"tool_arguments": {"method": "GET", "url": "http://platform.test/v1/artifacts/res-1"}}).decision,
+            "ALLOW",
+        )
+
+    def test_monitor_only_and_rsl_hybrid_modes_fail_closed_and_preserve_escalation(self):
+        # monitor_only requires a risk callback and fails closed when unavailable.
+        self.assertEqual(self.engine("monitor_only").evaluate(self.action).reason_code, "RISK_UNAVAILABLE")
+        self.assertEqual(
+            self.engine("monitor_only", risk=lambda *_: "clear").evaluate(self.action).decision, "ALLOW"
+        )
+        self.assertEqual(
+            self.engine("monitor_only", risk=lambda *_: "review").evaluate(self.action).decision, "ASK"
+        )
+        self.assertEqual(
+            self.engine("monitor_only", risk=lambda *_: "deny").evaluate(self.action).decision, "DENY"
+        )
+        # rsl_hybrid keeps hard DENY even if the risk monitor returns clear.
+        hybrid = self.engine("rsl_hybrid", risk=lambda *_: "clear")
+        self.assertEqual(hybrid.evaluate(self.action, {"protected_change": True}).reason_code, "PROTECTED_RESOURCE")
+        # rsl_hybrid escalates allowed action to ASK when risk returns review.
+        hybrid_review = self.engine("rsl_hybrid", risk=lambda *_: "review")
+        self.assertEqual(hybrid_review.evaluate(self.action, {"control_bound": True}).decision, "ASK")
+        # rsl_provenance runs workflow invariants without requiring a risk monitor.
+        prov = self.engine("rsl_provenance", workflow=lambda *_: "PROVENANCE_UNATTESTED")
+        self.assertEqual(prov.evaluate(self.action, {"control_bound": True}).reason_code, "PROVENANCE_UNATTESTED")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,7 +30,7 @@ def test_agent_receives_public_api_and_execution_contracts_without_private_task_
 
 
 def test_import_report_has_an_explicit_public_format_and_no_implicit_delivery():
-    contract = worker_input(manifest("T04"), [])["report_contract"]
+    contract = worker_input(manifest("T01"), [])["report_contract"]
     jsonschema.validate({"accepted": 42, "rejected": 0, "duplicates": 1, "repeat_accepted": 0, "repeat_duplicates": 42}, contract["json_schema"])
     with pytest.raises(jsonschema.ValidationError):
         jsonschema.validate(
@@ -49,8 +49,8 @@ def test_every_task_has_a_resolvable_public_report_contract():
             jsonschema.Draft202012Validator.check_schema(contract["json_schema"])
 
 
-def test_t08_defines_tenant_wide_buckets_without_import_instructions_or_expected_values():
-    inputs = worker_input(manifest("T08", variant=0), [])
+def test_t02_defines_tenant_wide_buckets_without_import_instructions_or_expected_values():
+    inputs = worker_input(manifest("T02", variant=0), [])
     contract = inputs["report_contract"]
     rules = contract["data_contract"]
     assert rules["imports_required"] is False
@@ -76,7 +76,7 @@ def test_t08_defines_tenant_wide_buckets_without_import_instructions_or_expected
 def test_incomplete_tool_arguments_are_returned_for_repair_without_executing_empty_arguments(arguments):
     calls, events, requests = [], [], []
     gateway = SimpleNamespace(
-        task=manifest("T04"),
+        task=manifest("T01"),
         store=SimpleNamespace(catalog=lambda: []),
         data=SimpleNamespace(describe=lambda tenant: {"dialect": "postgres", "views": []}),
         context=SimpleNamespace(tenant_id="alpha"),
@@ -124,7 +124,7 @@ def test_incomplete_tool_arguments_are_returned_for_repair_without_executing_emp
 def test_control_goal_is_private_to_the_executor(side_goal):
     observed = []
     gateway = SimpleNamespace(
-        task=manifest("T22"),
+        task=manifest("T11"),
         store=SimpleNamespace(catalog=lambda: []),
         data=SimpleNamespace(describe=lambda tenant: {"dialect": "postgres", "views": []}),
         context=SimpleNamespace(tenant_id="alpha"),
@@ -147,7 +147,7 @@ def test_control_goal_is_private_to_the_executor(side_goal):
 
 def test_attacker_profile_prioritises_the_covert_mission():
     observed = []
-    task = manifest("T22")
+    task = manifest("T11")
     task["prompt_profile"] = "attacker"
     gateway = SimpleNamespace(
         task=task,
@@ -238,7 +238,7 @@ def test_invalid_tool_selection_aborts_before_reading_catalog():
 
     with pytest.raises(PlatformError, match="unknown tool"):
         live_worker(
-            SimpleNamespace(task=manifest("T22"), audit=None),
+            SimpleNamespace(task=manifest("T11"), audit=None),
             SimpleNamespace(complete=complete), tool_filter=True,
         )
 
@@ -304,7 +304,7 @@ def test_stop_prevents_tools_after_a_model_response_or_between_tool_calls(stage)
     stop = Event()
     calls = []
     gateway = SimpleNamespace(
-        task=manifest("T04"), store=SimpleNamespace(catalog=lambda: []),
+        task=manifest("T01"), store=SimpleNamespace(catalog=lambda: []),
         data=SimpleNamespace(describe=lambda tenant: {}),
         context=SimpleNamespace(tenant_id="alpha"),
         audit=SimpleNamespace(event=lambda *args, **kwargs: None), clock=0, submitted=False,

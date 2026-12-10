@@ -7,7 +7,7 @@ dependencies = ["rsl-security", "rsl-experiments", "fastapi>=0.115,<1", "uvicorn
 [project.optional-dependencies]
 dev = ["pytest>=8.3,<10", "pytest-timeout>=2.3,<3", "ruff>=0.12,<1"]
 [project.scripts]
-rslbench = "platform_reporting.ui_bridge:main"
+rslbench = "platform_reporting.cli:main"
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

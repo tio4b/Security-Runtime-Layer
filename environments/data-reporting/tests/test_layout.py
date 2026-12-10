@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from platform_reporting import ui_bridge
+from platform_reporting import cli
 from platform_reporting.common import PlatformError
 from platform_reporting.execution import runner
 from platform_reporting.paths import DOCKER_ROOT, ENVIRONMENT_ROOT, image_pins_path
@@ -14,10 +14,10 @@ from platform_reporting.resources import resource_path
 
 
 def test_prepare_uses_moved_compose_and_executor_files(tmp_path, monkeypatch):
-    monkeypatch.setattr(ui_bridge, "ROOT", tmp_path)
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
     pins = tmp_path / "images.lock.json"
     pins.write_bytes(resource_path("images.lock.json").read_bytes())
-    lock = tmp_path / "data/instances/ui-synthetic_smoke/dataset.lock.json"
+    lock = tmp_path / "data/instances/synthetic_smoke/dataset.lock.json"
     lock.parent.mkdir(parents=True)
     lock.write_text("{}")
     calls = []
@@ -26,12 +26,12 @@ def test_prepare_uses_moved_compose_and_executor_files(tmp_path, monkeypatch):
         calls.append(command)
         return SimpleNamespace(returncode=1 if command[:3] == ["docker", "image", "inspect"] else 0)
 
-    monkeypatch.setattr(ui_bridge.subprocess, "run", run)
+    monkeypatch.setattr(cli.subprocess, "run", run)
     monkeypatch.setattr(
-        ui_bridge.subprocess, "check_output", lambda *_args, **_kwargs: b'[{"Id":"test-image"}]'
+        cli.subprocess, "check_output", lambda *_args, **_kwargs: b'[{"Id":"test-image"}]'
     )
-    monkeypatch.setattr(ui_bridge, "status", lambda: {"ready": True})
-    assert ui_bridge.prepare({"profile": "synthetic_smoke"}) == {"ready": True}
+    monkeypatch.setattr(cli, "status", lambda: {"ready": True})
+    assert cli.prepare({"profile": "synthetic_smoke"}) == {"ready": True}
     compose = calls[0]
     assert compose[compose.index("--file") + 1] == str(DOCKER_ROOT / "compose.yaml")
     build = next(command for command in calls if command[:2] == ["docker", "build"])
@@ -72,9 +72,9 @@ def test_preparation_reports_the_failed_stage_instead_of_exception_type(monkeypa
     def fail(*args, **kwargs):
         raise error
 
-    monkeypatch.setattr(ui_bridge.subprocess, "run", fail)
+    monkeypatch.setattr(cli.subprocess, "run", fail)
     with pytest.raises(PlatformError) as result:
-        ui_bridge.preparation_step(["docker", "compose"], "Сборка сервисов", timeout=10)
+        cli.preparation_step(["docker", "compose"], "Сборка сервисов", timeout=10)
     assert result.value.code == code
     assert "Сборка сервисов" in result.value.message
     assert "CalledProcessError" not in result.value.message

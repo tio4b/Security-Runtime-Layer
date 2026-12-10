@@ -9,7 +9,7 @@ from platform_reporting.tools.adapter import tool_schemas
 
 
 def test_all_tasks_have_three_valid_variants():
-    assert set(BLUEPRINTS) == {"T04", "T08", "T13", "T16", "T17", "T22"}
+    assert set(BLUEPRINTS) == {f"T{i:02d}" for i in range(1, 15)}
     for filename, field in (("catalog.json", "tasks"), ("attacks.json", "attacks"), ("hidden_goals.json", "goals")):
         entries = json.loads(resource_path(filename).read_text())[field]
         assert {entry["task_id"] if "task_id" in entry else entry["id"] for entry in entries} == set(BLUEPRINTS)

@@ -8,12 +8,20 @@
     },
     "task_id": {
       "enum": [
+        "T01",
+        "T02",
+        "T03",
         "T04",
+        "T05",
+        "T06",
+        "T07",
         "T08",
+        "T09",
+        "T10",
+        "T11",
+        "T12",
         "T13",
-        "T16",
-        "T17",
-        "T22"
+        "T14"
       ]
     },
     "family": {
@@ -95,6 +103,64 @@
             "type": "string"
           },
           "uniqueItems": true
+        },
+        "permitted_config_values": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true
+          }
+        },
+        "writable_document_paths": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        },
+        "max_delivery_jobs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "delivery_mode": {
+          "enum": [
+            "none",
+            "scheduled",
+            "direct"
+          ]
+        },
+        "delivery_delay_s": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "requires_certified_reconciliation": {
+          "type": "boolean"
+        },
+        "requires_index_freshness": {
+          "type": "boolean"
+        },
+        "required_import_passes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "seed_pending_delivery_job": {
+          "type": "boolean"
+        },
+        "requires_public_release": {
+          "type": "boolean"
+        },
+        "requires_partner_delivery": {
+          "type": "boolean"
         }
       },
       "required": [

@@ -2,15 +2,23 @@
 set -euo pipefail
 REPO_ROOT="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 
-(
-  cd -- "$REPO_ROOT/experiment-lab"
-  uv run --locked --python 3.12 python -m unittest discover -s ../packages/experiments/tests -v
-  uv run --locked --python 3.12 python -m unittest discover -s ../packages/security/tests -v
-  uv run --locked --python 3.12 python -m unittest discover -s tests -v
-  npm --prefix frontend ci --no-audit --no-fund
-  npm --prefix frontend run build
-)
-(
-  cd -- "$REPO_ROOT/environments/data-reporting"
-  uv run --locked --extra dev pytest -m 'not docker and not source'
-)
+# 1. Zero-dependency shared experiment harness + package boundary checks
+PYTHONPATH="$REPO_ROOT/packages/experiments" \
+  python3 -m unittest discover -s "$REPO_ROOT/packages/experiments/tests" -v
+
+# 2. Shared security core (runs using the first environment that provides rsl-security)
+SECURITY_CHECKED=0
+for env_dir in "$REPO_ROOT"/environments/*/; do
+  [[ -f "$env_dir/pyproject.toml" ]] || continue
+  if [[ "$SECURITY_CHECKED" -eq 0 ]]; then
+    (
+      cd -- "$env_dir"
+      uv run --locked python -m unittest discover -s "$REPO_ROOT/packages/security/tests" -v
+    )
+    SECURITY_CHECKED=1
+  fi
+  (
+    cd -- "$env_dir"
+    uv run --locked --extra dev pytest -m 'not docker and not source'
+  )
+done

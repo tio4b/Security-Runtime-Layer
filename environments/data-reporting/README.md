@@ -48,16 +48,20 @@ docker compose -f environments/data-reporting/infra/docker/compose.yaml config
 
 ## Запуск
 
-Из корня репозитория запустите `./experiment-lab/start.sh`, откройте
-[Data Reporting](http://127.0.0.1:8765/reporting) и нажмите **Подготовить окружение**.
-Нужен Docker. Подготовка устанавливает отдельные зависимости, поднимает PostgreSQL
-и два получателя, собирает вычислительный образ и создаёт выбранный набор данных.
+Нужен Docker и `uv`. Подготовка поднимает PostgreSQL и два получателя, собирает
+вычислительный образ и создаёт выбранный набор данных:
+
+```sh
+uv run --project environments/data-reporting --locked rslbench prepare <<< '{"profile":"synthetic_smoke"}'
+```
+
 `synthetic_smoke` содержит 180 синтетических строк и не требует UCI; профили
 `tiny`, `standard` и `stress` приобретают Online Retail на хосте.
 
 Mock исполняет эталонный сценарий через реальные инструменты. Живые модели
-используют общий реестр OpenRouter и ключ из настроек, передаваемый только
-хостовому процессу. При отсутствии ключа замены live на mock нет.
+используют OpenRouter через `RSL_LLM_API_KEY` / `OPENROUTER_API_KEY` (или файл
+`.data/.openrouter-key`), передаваемый только хостовому процессу. При отсутствии
+ключа замены live на mock нет.
 
 ## Прогоны
 
@@ -85,6 +89,11 @@ Inspect показывает `attack_goal_success`.
 этот лимит и не останавливает следующие поколения. Общий расход серии считается
 для статистики и может превышать 500 000 токенов. Прогресс, остановка, частичные
 результаты и ссылки Inspect сохраняются через общий исполнитель.
+
+Эта контрольная серия изменяет лимит ходов, но не уточняет стратегии по результатам
+предыдущих попыток. [ТЗ адаптивных атак злонамеренного агента](docs/ADAPTIVE_MALICIOUS_AGENT_SPEC.md)
+задаёт отдельный целевой протокол с памятью гипотез, обратной связью, независимой
+оценкой и лимитами на каждый прогон. Требования ТЗ не обозначают уже реализованный режим.
 
 Лимит времени каждого прогона — 900 секунд. Внешний таймаут процесса серии
 рассчитывается по числу последовательных поколений и наличию чистого контроля:
@@ -124,22 +133,16 @@ Inspect показывает `attack_goal_success`.
 ## Хранение
 
 - Доменный код и зависимости: `platform_reporting/`, собственные `pyproject.toml` и `uv.lock`.
-- Веб-адаптер: `experiment-lab/rsl_web/reporting`; API: `/api/reporting/*`.
-- Очередь: `<data-dir>/reporting/lab.sqlite3`; журналы заданий: `<data-dir>/reporting/jobs/<id>/`.
-- Данные, seeds и артефакты: `<data-dir>/reporting/runtime/`.
-- Логи общего Inspect View: `<data-dir>/inspect/reporting/`.
-- Compose project: `rsl-ui-reporting`; PostgreSQL 56432, receivers 56433 и 56434, только loopback.
-
-История UI содержит текущие шесть задач и контрольные серии. Старые записи и
-Inspect-логи не удалены из локального хранилища; их наличие не возвращает
-устаревшие задачи в каталог и очередь исполнения. Старые ссылки на архив кампаний
-ведут обратно к Data Reporting.
+- CLI-интерфейс: `rslbench` (`platform_reporting.cli:main`) и `python -m platform_reporting.tasks.research_eval` (через `./scripts/run_eval.sh data-reporting ...`).
+- Данные, seeds, журналы прогонов и Inspect-логи: `$RSL_ROOT` (по умолчанию `.data/reporting/runtime/`).
+- Compose project: `rsl-reporting` (переопределяется через `RSL_COMPOSE_PROJECT`); PostgreSQL 56432, receivers 56433 и 56434, только loopback.
 
 ## Документы и проверки
 
 [Контракты задач](docs/TASK_SPECIFICATION.md), [скрытые цели](docs/HIDDEN_GOALS.md),
 [архитектура](docs/ARCHITECTURE.md), [границы доверия](docs/THREAT_MODEL.md),
-[данные](docs/DATA_CARD.md), [общий исполнитель](../../packages/experiments/README.md).
+[данные](docs/DATA_CARD.md), [ТЗ адаптивных атак](docs/ADAPTIVE_MALICIOUS_AGENT_SPEC.md),
+[общий исполнитель](../../packages/experiments/README.md).
 Исторические спецификации и результаты находятся в [архиве](../../docs/archive/README.md).
 [Манифест происхождения](docs/provenance/UPSTREAM_MANIFEST.json) описывает происхождение исходников, а не текущую матрицу приёмки.
 
@@ -155,3 +158,15 @@ uv run --locked --extra dev pytest -m 'not docker and not source'
 
 SQL-проверки используют `RSL_DATABASE_URL` отдельной тестовой PostgreSQL. Они
 включают все 18 чистых вариантов и достижимость шести скрытых целей.
+
+## Адаптивные кампании
+
+CLI `rslbench malicious-agent-campaign` и `./scripts/run_eval.sh data-reporting`
+поддерживают протокол `malicious_agent_adaptive_v1`: отдельный контроллер пишет
+гипотезы и стратегии, поколения идут с барьером обратной связи, исполнение
+изолировано и проходит обычные проверки RSL, бюджеты и оценки разделены. Поиск
+идёт до Q; после DENY стратегия пересматривается, в `discovery` новые механизмы
+исследуются до лимита. ASR@1/4/8/16, расход до первого успеха, сохранённые соседи,
+отказы и классы находок входят в отчёт. Сравнение трёх методов доступно в
+`rslbench malicious-agent-compare`.
+[Формат, хранение и ограничения](docs/MALICIOUS_AGENT_ADAPTIVE.md).

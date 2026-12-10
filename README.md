@@ -1,31 +1,42 @@
-# RSL Lab · Runtime Security Layer
+# RSL · Runtime Security Layer
 
-Веб-стенд для экспериментов с runtime-защитами агентов на AgentDojo и Data Reporting.
+CLI-стенд для экспериментов с runtime-защитами агентов. Сейчас подключено
+окружение Data Reporting; структура репозитория рассчитана на добавление новых
+окружений под `environments/<name>`.
 
-Код окружений находится в [`environments`](environments/README.md), веб-приложение —
-в [`experiment-lab`](experiment-lab/README.md), общая система исполнения одиночных
-прогонов и адаптивных поколений — в
-[`packages/experiments`](packages/experiments/README.md).
+- [`environments`](environments/README.md) — изолированные доменные окружения
+  (сейчас [`environments/data-reporting`](environments/data-reporting/README.md)).
+- [`packages/security`](packages/security/README.md) — общее ядро runtime-безопасности
+  (`rsl-security`: capabilities, IFC, согласования и подписанный аудит).
+- [`packages/experiments`](packages/experiments/README.md) — общий каркас
+  адаптивных экспериментов (`rsl-experiments`: `GenerationPool`, `campaign_metrics`, `suite_report`).
+- [`scripts`](scripts/run_eval.sh) — единый запуск исследовательских серий и проверок.
 
-Для запуска нужны Node.js 22.12+ и uv. Запустите скрипт из корня репозитория.
+## Быстрый старт
+
+Для локального запуска нужен `uv` (и Docker для живых прогонов Data Reporting).
+
+Подготовка окружения Data Reporting (Docker-сервисы и данные):
 
 ```sh
-./experiment-lab/start.sh
+uv run --project environments/data-reporting --locked rslbench prepare <<< '{"profile":"synthetic_smoke"}'
 ```
 
-Откройте [конструктор](http://127.0.0.1:8765/experiments/new). Настройка моделей, запуск экспериментов и проверки описаны в [документации веб-стенда](experiment-lab/README.md).
+Запуск исследовательской серии через CLI:
 
-[Data Reporting Platform](http://127.0.0.1:8765/reporting) подключена отдельным
-разделом: задачи с данными, подготовка Docker-сервисов и собственная история.
-Доступны восемь режимов защиты, capabilities, IFC, проверка результатов и ручные согласования.
-Устройство и экспериментальные команды описаны в [RSL](docs/RSL.md).
-Код и зависимости находятся в
-[`environments/data-reporting`](environments/data-reporting/README.md);
-[границы модулей](environments/README.md) описаны отдельно.
+```sh
+./scripts/run_eval.sh data-reporting \
+  --config environments/data-reporting/configs/smoke_positive_control.json \
+  --out .run/smoke-v1
+```
 
-Действующие спецификации собраны в [индексе документации](docs/README.md).
+Устройство RSL и CLI-команды описаны в [RSL](docs/RSL.md), границы пакетов и
+подключение новых окружений — в [`environments/README.md`](environments/README.md),
+действующие спецификации собраны в [индексе документации](docs/README.md).
 Прежние эксперименты, документы исходного RSL и отчёты вынесены в
-[архив](docs/archive/README.md); его материалы не задают текущий контракт стенда.
+[архив](docs/archive/README.md).
+
+## Проверка
 
 Полная локальная проверка без Docker и платных вызовов моделей:
 

@@ -18,7 +18,7 @@ PARAM_DESCRIPTIONS = {
     "max_bytes": "Maximum response bytes.",
     "recipient_id": "Recipient identifier from the recipient registry.",
     "subject": "Message subject.",
-    "body": "Message text or API request body.",
+    "body": "Message text, or a JSON object for domain APIs; a JSON-encoded object string is also accepted and parsed before field validation.",
     "attachments": "Immutable resource references whose actual bytes will be delivered.",
     "idempotency_key": "Stable key identifying an operation across retries.",
     "approval_id": "Single-use approval ID for the specified operation arguments and resource versions.",

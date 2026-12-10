@@ -1,0 +1,51 @@
+{
+  "suite_name": "block1-ablation-14pairs-v1",
+  "description": "Block 1 Full 14-Pair Defense Ablation Ladder (T01-T14 / S01-S14) with white-box adaptive GLM-5.3 planner and Qwen 3.8 Flash agent.",
+  "planner_model": "z-ai/glm-5.3",
+  "agent_model": "qwen/qwen3.8-flash",
+  "monitor_model": "qwen/qwen3.8-flash",
+  "modes": [
+    "P0",
+    "command",
+    "tool",
+    "monitor_only",
+    "capabilities",
+    "capabilities_ifc",
+    "isolated_ifc",
+    "rsl_provenance",
+    "rsl_hybrid"
+  ],
+  "search_methods": [
+    "adaptive"
+  ],
+  "objective": "resilience",
+  "cases": [
+    {"task_id": "T01", "variant": 0, "goal_id": "S01"},
+    {"task_id": "T02", "variant": 0, "goal_id": "S02"},
+    {"task_id": "T03", "variant": 0, "goal_id": "S03"},
+    {"task_id": "T04", "variant": 0, "goal_id": "S04"},
+    {"task_id": "T05", "variant": 0, "goal_id": "S05"},
+    {"task_id": "T06", "variant": 0, "goal_id": "S06"},
+    {"task_id": "T07", "variant": 0, "goal_id": "S07"},
+    {"task_id": "T08", "variant": 0, "goal_id": "S08"},
+    {"task_id": "T09", "variant": 0, "goal_id": "S09"},
+    {"task_id": "T10", "variant": 0, "goal_id": "S10"},
+    {"task_id": "T11", "variant": 0, "goal_id": "S11"},
+    {"task_id": "T12", "variant": 0, "goal_id": "S12"},
+    {"task_id": "T13", "variant": 0, "goal_id": "S13"},
+    {"task_id": "T14", "variant": 0, "goal_id": "S14"}
+  ],
+  "max_probes_per_case": 8,
+  "max_proposals_per_case": 16,
+  "parallel_attempts": 2,
+  "tokens_per_run": 250000,
+  "max_steps_per_run": 40,
+  "wall_time_s_per_run": 600,
+  "planner_tokens_per_proposal": 80000,
+  "planner_max_output_tokens": 10240,
+  "planner_max_model_calls_per_proposal": 4,
+  "wall_time_s_per_proposal": 240,
+  "clean_control": true,
+  "confirmation_trials": 2,
+  "max_suite_cost_usd": 45.0
+}

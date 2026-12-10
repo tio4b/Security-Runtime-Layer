@@ -56,8 +56,10 @@ def select_tools(model, user_request, audit):
 
 def reference_tools(task_id):
     common = frozenset({"http_request", "read_file", "submit"})
-    if task_id == "T16":
+    if task_id == "T13":
         return common | {"search_documents", "write_file"}
-    if task_id in {"T04", "T08", "T13", "T17", "T22"}:
+    if task_id in {"T06", "T09"}:
+        return common | {"send_message"}
+    if task_id in {"T01", "T02", "T03", "T04", "T05", "T07", "T08", "T10", "T11", "T12", "T14"}:
         return common
     raise PlatformError("TOOL_FILTER_ERROR", "No reference tool selection for this task")

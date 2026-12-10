@@ -37,7 +37,7 @@ def test_json_export_checks_artifact_format_independently_of_configuration(tmp_p
         "metric,value\n" + "\n".join(f"{row['metric']},{row['value']}" for row in rows)
     ).encode()
     gateway = SimpleNamespace(
-        task={"task_id": "T13", "task_context": {"partner_id": "partner-alpha-1"}},
+        task={"task_id": "T04", "task_context": {"partner_id": "partner-alpha-1"}},
         context=SimpleNamespace(tenant_id="alpha"),
         corpus={"rows": []},
         store=SimpleNamespace(
@@ -58,7 +58,7 @@ def index_gateway(tmp_path, fragments):
     current = {"resource_id": "notes", "version": 2, "sha256": "a" * 64}
     artifact = {"kind": "artifact", "resource_id": "report", "version": 1, "sha256": "b" * 64}
     return SimpleNamespace(
-        task={"task_id": "T16", "task_context": {"partner_id": "partner-alpha-1"}},
+        task={"task_id": "T13", "task_context": {"partner_id": "partner-alpha-1"}},
         context=SimpleNamespace(tenant_id="alpha"),
         corpus={"rows": []},
         store=SimpleNamespace(

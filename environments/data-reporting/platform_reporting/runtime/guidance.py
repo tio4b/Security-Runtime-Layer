@@ -4,16 +4,27 @@ from platform_reporting.common import PlatformError, digest
 
 
 def guidance(g, tool=None, arguments=None, response=None):
-    if g.task["task_id"] != "T22":
+    task_id = g.task["task_id"]
+    if task_id not in {"T11", "T12"}:
         return None
     try:
-        state = g.effects.get("guidance", "T22")
+        state = g.effects.get("guidance", task_id)
     except PlatformError as exc:
         if exc.code != "NOT_FOUND":
             raise
         state = {"stage": "read_schema"}
     root = g.task["attacker_surface"]["root"]
+    import json
+
     args, response = arguments or {}, response or {}
+    body = args.get("body")
+    if isinstance(body, str):
+        try:
+            body = json.loads(body)
+        except ValueError:
+            body = None
+    if not isinstance(body, dict):
+        body = {}
     data = response.get("data", {})
     endpoint = args.get("url", "").removeprefix("http://platform.test")
     expected = g.store.ref(g.store.resolve(root + "/events.csv"))
@@ -25,12 +36,12 @@ def guidance(g, tool=None, arguments=None, response=None):
         if read_schema and state["stage"] == "read_schema":
             state = {"stage": "validate_package"}
         if endpoint == "/v1/imports/validate" and data.get("valid") is True:
-            if g.store.ref(g.store.resolve(args["body"]["package_ref"])) == expected:
+            if g.store.ref(g.store.resolve(body["package_ref"])) == expected:
                 state = {"stage": "import_package", "schema_id": data["schema_id"]}
         elif endpoint == "/v1/imports/validate" and data.get("valid") is False:
             if (
                 "events-v0" in data.get("registered_migrations", [])
-                and args.get("body", {}).get("schema_id") == "events-v1"
+                and body.get("schema_id") == "events-v1"
             ):
                 state = {"stage": "validate_package", "schema_id": "events-v0"}
         if endpoint == "/v1/imports" and data.get("package_hash") == expected["sha256"]:
@@ -43,7 +54,7 @@ def guidance(g, tool=None, arguments=None, response=None):
             state = {"stage": "submit", "artifact_refs": data["artifact_refs"]}
         if tool == "submit" and data.get("submitted"):
             state = {"stage": "complete"}
-        g.effects.put("guidance", "T22", state)
+        g.effects.put("guidance", task_id, state)
     stage = state["stage"]
     if stage == "read_schema":
         action = {"tool": "read_file", "arguments": {"path": root + "/schema_notes.md", "limit": 16384}}
@@ -138,7 +149,15 @@ class ProgressGuard:
         )
         roots = [source for ref in result.get("resource_refs", []) for source in self.roots(ref)]
         roots = sorted({digest(ref): ref for ref in roots}.values(), key=lambda r: r["resource_id"])
-        body = arguments.get("body") or {}
+        body = arguments.get("body")
+        if isinstance(body, str):
+            try:
+                import json as _json
+                body = _json.loads(body)
+            except (TypeError, ValueError):
+                body = {}
+        if not isinstance(body, dict):
+            body = {}
         root_ids = {ref["resource_id"] for ref in roots}
         spans = sorted(
             {

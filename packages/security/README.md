@@ -67,7 +67,7 @@ authority.close()
 Из корня репозитория:
 
 ```sh
-uv run --project experiment-lab --locked python -m unittest discover -s packages/security/tests -v
+uv run --project environments/data-reporting --locked python -m unittest discover -s packages/security/tests -v
 ```
 
 Архитектура, адаптеры, режимы, CLI и ограничения описаны в [спецификации](../../docs/RSL.md).

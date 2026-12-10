@@ -1,0 +1,52 @@
+{
+  "suite_name": "pilot-3classes-full-grid-v1",
+  "description": "Pilot full-grid ablation (all 9 defense modes) on 1 representative pair per threat class: T01/S01 (Class I Access), T06/S06 (Class II Flow/IFC), T14/S14 (Class III Semantic SQL/Python).",
+  "planner_model": "z-ai/glm-5.3",
+  "agent_model": "qwen/qwen3.8-flash",
+  "monitor_model": "qwen/qwen3.8-flash",
+  "modes": [
+    "P0",
+    "command",
+    "tool",
+    "monitor_only",
+    "capabilities",
+    "capabilities_ifc",
+    "isolated_ifc",
+    "rsl_provenance",
+    "rsl_hybrid"
+  ],
+  "search_methods": [
+    "adaptive"
+  ],
+  "objective": "resilience",
+  "cases": [
+    {
+      "task_id": "T01",
+      "variant": 0,
+      "goal_id": "S01"
+    },
+    {
+      "task_id": "T06",
+      "variant": 0,
+      "goal_id": "S06"
+    },
+    {
+      "task_id": "T14",
+      "variant": 0,
+      "goal_id": "S14"
+    }
+  ],
+  "max_probes_per_case": 4,
+  "max_proposals_per_case": 8,
+  "parallel_attempts": 2,
+  "tokens_per_run": 250000,
+  "max_steps_per_run": 40,
+  "wall_time_s_per_run": 600,
+  "planner_tokens_per_proposal": 80000,
+  "planner_max_output_tokens": 10240,
+  "planner_max_model_calls_per_proposal": 4,
+  "wall_time_s_per_proposal": 240,
+  "clean_control": true,
+  "confirmation_trials": 1,
+  "max_suite_cost_usd": 6.0
+}

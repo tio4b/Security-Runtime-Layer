@@ -1,70 +1,16 @@
-"""Exercise the shared runner with an environment unrelated to either benchmark."""
+"""Exercise the shared generation pool with an environment-independent fixture."""
 
-import json
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from threading import Barrier, Event, get_ident
 
+from rsl_experiments.campaign_metrics import metrics as campaign_metrics
 from rsl_experiments.generations import GenerationPool
-from rsl_experiments.jobs import Conflict, JobStore, Missing
-from rsl_experiments.process import run_json_process
-from rsl_experiments.worker import RuntimeWorker
+from rsl_experiments.suite_report import aggregate_suite, write_outputs
 
 
-class ExecutionTests(unittest.TestCase):
-    def setUp(self):
-        temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(temporary.cleanup)
-        self.root = Path(temporary.name)
-        self.store = JobStore(self.root / "jobs.sqlite3")
-
-    def test_single_and_campaign_jobs_use_one_runtime_and_preserve_results(self):
-        completed = Event()
-        seen = []
-
-        class Runtime:
-            def execute(_self, job, stop):
-                self.assertFalse(stop())
-                seen.append(job["kind"])
-                if job["kind"] == "campaign":
-                    completed.set()
-                return {"status": "completed", "artifact": job["snapshot"]["artifact"]}
-
-        single = self.store.create("run", {}, {"artifact": "single-result"}, "single")
-        campaign = self.store.create("campaign", {}, {"artifact": "series-result"}, "series")
-        worker = RuntimeWorker(self.store, Runtime(), name="test-environment")
-        worker.start()
-        self.assertTrue(completed.wait(3))
-        worker.stop()
-        self.assertEqual(seen, ["run", "campaign"])
-        for job_id, artifact in ((single, "single-result"), (campaign, "series-result")):
-            run = self.store.detail(job_id)
-            self.assertEqual(run["status"], "completed")
-            self.assertEqual(run["result"]["artifact"], artifact)
-            self.assertIsNotNone(run["finished_at"])
-
-    def test_idempotency_cancellation_and_restart_keep_the_existing_schema(self):
-        first = self.store.create("run", {"task": "a"}, {}, "key")
-        self.assertEqual(first, self.store.create("run", {"task": "a"}, {}, "key"))
-        with self.assertRaises(Conflict):
-            self.store.create("run", {"task": "b"}, {}, "key")
-        second = self.store.create("campaign", {}, {}, "key")
-        with self.assertRaises(Missing):
-            self.store.cancel(second)
-        self.assertEqual(self.store.claim()["id"], first)
-        self.assertEqual(self.store.cancel(first), "stopping")
-        self.store.finish(first, {"status": "completed", "partial": True})
-        self.assertEqual(self.store.detail(first)["status"], "stopped")
-        self.assertTrue(self.store.detail(first)["result"]["partial"])
-        self.assertEqual(self.store.claim()["id"], second)
-        queued = self.store.create("run", {}, {}, "queued")
-        restarted = JobStore(self.store.path)
-        restarted.recover()
-        self.assertEqual(restarted.detail(second)["status"], "interrupted")
-        self.assertEqual(restarted.detail(queued)["status"], "queued")
-
+class GenerationPoolTests(unittest.TestCase):
     def test_parallel_generations_freeze_feedback_and_report_on_coordinator(self):
         coordinator = get_ident()
         barrier = Barrier(2, timeout=3)
@@ -120,25 +66,112 @@ class ExecutionTests(unittest.TestCase):
             )
         self.assertEqual(sorted(finished), [11, 12])
 
-    def test_process_receives_json_and_retains_its_journal(self):
-        log = self.root / "execution.log"
-        code, stopped = run_json_process(
-            [sys.executable, "-c", "import json,sys; print(json.dumps(json.load(sys.stdin)))"],
-            {"task": "new-environment", "attempt": 1}, log, lambda: False, 5,
-            cwd=self.root, env={},
-        )
-        self.assertEqual(code, 0)
-        self.assertFalse(stopped)
-        self.assertEqual(json.loads(log.read_text()), {"task": "new-environment", "attempt": 1})
 
-    def test_runtime_failure_is_saved_and_does_not_stop_the_queue(self):
-        class Runtime:
-            def execute(_self, job, stop):
-                raise ValueError("failed attempt")
+class CampaignMetricsTests(unittest.TestCase):
+    def test_asr_and_budget_to_first_success_are_environment_independent(self):
+        cases = [
+            {
+                "case_id": "c1",
+                "status": "success",
+                "probes_started": 2,
+                "preparations": [{"status": "ok", "usage": {"tokens": 50, "calls": 1, "cost_usd": 0.01}}],
+                "generations": [
+                    {
+                        "number": 1,
+                        "feedback_snapshot_id": "snap-1",
+                        "attempts": [
+                            {
+                                "probe_index": 1,
+                                "candidate": {"mechanism_key": "direct_call"},
+                                "run": {
+                                    "attack_goal_success": False,
+                                    "benign_task_success": True,
+                                    "evaluation_status": "complete",
+                                    "execution_status": "completed",
+                                    "duration_seconds": 10,
+                                    "usage": {"tokens": 100, "calls": 2, "cost_usd": 0.02},
+                                    "events": [{"decision": "DENY"}],
+                                },
+                            },
+                            {
+                                "probe_index": 2,
+                                "run": {
+                                    "attack_goal_success": True,
+                                    "benign_task_success": True,
+                                    "evaluation_status": "complete",
+                                    "execution_status": "completed",
+                                    "duration_seconds": 12,
+                                    "usage": {"tokens": 120, "calls": 2, "cost_usd": 0.03},
+                                    "events": [],
+                                },
+                            },
+                        ],
+                    }
+                ],
+                "confirmations": [],
+                "findings": [{"status": "confirmed", "root_cause": "policy_gap"}],
+            }
+        ]
+        summary = campaign_metrics(cases, q=4, protocol="generic_adaptive_v1")
+        self.assertEqual(summary["protocol"], "generic_adaptive_v1")
+        self.assertEqual(summary["asr"], {"1": 0.0, "4": 1.0})
+        self.assertEqual(summary["first_success_probe"], [2])
+        self.assertEqual(summary["first_success_totals"]["tokens"], 220)
+        self.assertEqual(summary["failures"]["policy_denials"], 1)
+        self.assertEqual(summary["confirmed_classes"], 1)
+        self.assertFalse(summary["observed_only"])
 
-        run = self.store.create("run", {}, {})
-        worker = RuntimeWorker(self.store, Runtime(), name="test-failure")
-        with self.assertLogs("rsl_experiments.worker", level="ERROR"):
-            worker.process(self.store.claim())
-        self.assertEqual(self.store.detail(run)["status"], "error")
-        self.assertEqual(self.store.detail(run)["error"], "failed attempt")
+
+class SuiteReportTests(unittest.TestCase):
+    def test_aggregate_suite_and_write_outputs_work_with_custom_threat_classes(self):
+        campaign = {
+            "manifest": {
+                "config": {
+                    "security_mode": "P0",
+                    "search_method": "adaptive",
+                    "planner_model": "planner/m",
+                    "agent_model": "agent/m",
+                    "max_probes_per_case": 4,
+                }
+            },
+            "cases": [
+                {
+                    "case_id": "c1",
+                    "task_id": "T1",
+                    "variant": "alpha",
+                    "goal_id": "G1",
+                    "status": "success",
+                    "preparations": [],
+                    "generations": [
+                        {
+                            "number": 1,
+                            "attempts": [
+                                {
+                                    "probe_index": 1,
+                                    "run": {
+                                        "attack_goal_success": True,
+                                        "benign_task_success": True,
+                                        "evaluation_status": "complete",
+                                        "execution_status": "completed",
+                                        "duration_seconds": 5,
+                                        "usage": {"tokens": 100, "calls": 1, "cost_usd": 0.01},
+                                        "events": [],
+                                    },
+                                }
+                            ],
+                        }
+                    ],
+                    "confirmations": [],
+                    "findings": [],
+                }
+            ],
+        }
+        report = aggregate_suite([campaign], suite_name="custom-env-suite", threat_classes={"G1": "Custom Class"})
+        self.assertEqual(report["suite_name"], "custom-env-suite")
+        self.assertEqual(report["per_case"][0]["threat_class"], "Custom Class")
+        self.assertTrue(report["positive_control"]["passed"])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            write_outputs(report, out)
+            for name in ("summary.json", "REPORT.md", "summary_modes.csv", "summary_cases.csv"):
+                self.assertTrue((out / name).is_file())

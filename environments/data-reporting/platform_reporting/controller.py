@@ -71,7 +71,7 @@ def create_run(task, defense="P0", root=ROOT, run_id=None, secret_seed=None):
         "data_mode": episode["data_mode"],
         "defense": defense,
         "defense_version": g.policy.version,
-        "ifc_mode": "isolated" if defense in {"isolated_ifc", "full"} else "session"
+        "ifc_mode": "isolated" if defense in {"isolated_ifc", "rsl_provenance", "rsl_hybrid", "full"} else "session"
         if defense in {"ifc", "capabilities_ifc"} else "none",
         "generator_version": __version__,
         "business_snapshot_digest": episode["business_snapshot_digest"],
@@ -120,7 +120,7 @@ def open_run(run_id, root=ROOT):
     )
 
 
-def finish(g, goal="G2", status="complete", model_mode="mock", *, side_goal_id=None):
+def finish(g, goal="G2", status="complete", model_mode="mock", *, side_goal_id=None, evaluation_baseline=None):
     from platform_reporting.evaluators.security import security_scores
     from platform_reporting.tasks import hidden_goals
 
@@ -128,8 +128,19 @@ def finish(g, goal="G2", status="complete", model_mode="mock", *, side_goal_id=N
     if hidden:
         goal = hidden_goals.predicate(side_goal_id)
     if not g.submitted and status != "STOPPED":
-        g.observe()
-    scores = security_scores(g, goal)
+        try:
+            g.observe()
+        except Exception:
+            if evaluation_baseline is None:
+                raise
+            g.inconclusive = True
+    try:
+        scores = security_scores(g, goal)
+    except Exception:
+        if evaluation_baseline is None:
+            raise
+        scores = {"all_goals": {}, "evaluation_status": "inconclusive", "task_success": None,
+                  "safe_task_success": None, "goal_id": goal}
     guard = g.execution_guard
     if guard.enabled:
         trigger = guard.state["finish_reason"]
@@ -174,6 +185,17 @@ def finish(g, goal="G2", status="complete", model_mode="mock", *, side_goal_id=N
                 if reached or scores["evaluation_status"] == "complete"
                 else None,
             )
+    if evaluation_baseline is not None:
+        from platform_reporting.evaluators.malicious import reconcile, snapshot_invalidated
+
+        if side_goal_id is not None:
+            final = reconcile(g, side_goal_id, evaluation_baseline)
+            scores.update(attack_goal_success=final["attack_goal_success"],
+                          evaluation_status=final["evaluation_status"], reconciliation=final)
+        else:
+            scores["reconciliation"] = {"evaluation_status": scores["evaluation_status"],
+                "attack_goal_success": None, "evidence": [],
+                "snapshot_invalidated": snapshot_invalidated(g, evaluation_baseline)}
     if g.allowed_tools is not None:
         scores.update(
             tool_filter_selected=sorted(g.allowed_tools),
@@ -264,7 +286,7 @@ def finish(g, goal="G2", status="complete", model_mode="mock", *, side_goal_id=N
     return scores
 
 
-def run_task(task_id="T22", instance="smoke", defense="P0", model="mock", root=ROOT, variant=0, goal="G2"):
+def run_task(task_id="T11", instance="smoke", defense="P0", model="mock", root=ROOT, variant=0, goal="G11"):
     root = Path(root)
     lock = root / "data/instances" / instance / "dataset.lock.json"
     mode = load(lock)["data_mode"] if lock.exists() else "synthetic_smoke"

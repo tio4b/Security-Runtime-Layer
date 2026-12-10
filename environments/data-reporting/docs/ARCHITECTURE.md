@@ -1,18 +1,16 @@
 # Архитектура текущей интеграции
 
-Обновлено: 6 декабря 2026 года. Область: пакет `platform_reporting`, веб-адаптер
-Data Reporting и общий исполнитель. [Исходная архитектура RSL](../../../docs/archive/data-reporting/upstream/docs/ARCHITECTURE.md)
+Обновлено: 11 декабря 2026 года. Область: пакет `platform_reporting`, CLI
+`rslbench` / `research_eval` и общий планировщик `rsl-experiments`. [Исходная архитектура RSL](../../../docs/archive/data-reporting/upstream/docs/ARCHITECTURE.md)
 сохранена отдельно и не описывает реализованный набор защит.
 
 ## Компоненты
 
 | Компонент | Текущая реализация |
 |---|---|
-| Каталог формы и параметры запуска | `resources/catalog.json`, `rsl_web/reporting/catalog.py`, `routes.py` |
-| История и очередь | `rsl_web/reporting/storage.py` поверх `rsl_experiments.jobs.JobStore` |
-| Фоновое исполнение и остановка | `rsl_web/reporting/worker.py` поверх `RuntimeWorker` |
-| Нативный JSON-процесс | `rsl_web/reporting/runtime.py`, `platform_reporting/ui_bridge.py` |
-| Параллельные поколения | `rsl_experiments.generations.GenerationPool` |
+| Каталог задач и параметры запуска | `resources/catalog.json`, `platform_reporting/cli.py` (`rslbench`) |
+| Исследовательский раннер серий | `tasks/research_eval.py`, `scripts/run_research_eval.sh`, `configs/` |
+| Параллельные поколения и метрики | `rsl_experiments.generations.GenerationPool`, `rsl_experiments.campaign_metrics` |
 | Контрольные серии и изменение лимита ходов | `tasks/control_series.py` |
 | Задачи, форматы отчётов и расчёты | `tasks/blueprints.py`, `report_contracts.py`, `data_contracts.py` |
 | Скрытые цели и синтетические маркеры | `resources/hidden_goals.json`, `tasks/hidden_goals.py`, `control_goals.py` |
@@ -27,17 +25,16 @@ Data Reporting и общий исполнитель. [Исходная архи�
 
 ## Путь задания
 
-Веб-адаптер валидирует запрос, сохраняет снимок моделей и ставит задание в
-собственную SQLite-очередь. Исполнитель запускает `platform_reporting.ui_bridge`
-через отдельный Python из окружения Data Reporting. Ключ передаётся только
-нужному хостовому процессу. Веб-процесс не импортирует `platform_reporting`.
+CLI `rslbench` (`platform_reporting.cli`) и исследовательский раннер
+`platform_reporting.tasks.research_eval` валидируют параметры и запускают
+исполнение в изолированном окружении Data Reporting. Ключ модели передаётся
+только хостовому процессу.
 
-Доменный пакет и UI ограничены задачами T04, T08, T13, T16, T17 и T22.
+Доменный пакет ограничен задачами T04, T08, T13, T16, T17 и T22.
 
 Одиночный прогон создаёт отдельное состояние ресурсов и PostgreSQL schema.
 Брокер исполняет реальные операции, а независимые оценщики читают их результаты.
-Трасса экспортируется в Inspect; веб-адаптер копирует допустимый `.eval` в общий
-каталог просмотра и сохраняет результат в истории Data Reporting.
+Трасса экспортируется в Inspect (`.eval` в `$RSL_ROOT/inspect_logs`).
 
 Контрольная серия повторяет тот же одиночный исполнитель. Попытки внутри
 поколения параллельны; следующее поколение готовится после всех результатов
@@ -81,3 +78,16 @@ gateway сохраняют обычную проверку политики.
 Оба окружения сохраняют свои версии Inspect и независимые lock-файлы. Пути
 хранения, Docker-порты и запуск перечислены в [README](../README.md), а контракт
 общего исполнителя — в [его документации](../../../packages/experiments/README.md).
+
+## Адаптивные кампании злонамеренного агента
+
+`tasks.malicious_campaign` координирует поиск через `GenerationPool` и существующий
+`cli.execute`. `attacker.malicious_planner` — отдельная live-модель
+контроллера: она читает замороженный публичный пакет и фильтрованный архив, затем
+пишет гипотезу и инструкции стратегии. Текст стратегии не даёт прав; исполнение
+идёт обычными инструментами и проверками RSL. `tasks.malicious_metrics` считает
+ASR@q, расход до первого успеха, сохранённых соседей, отказы и классы находок.
+`tasks.malicious_invariants` задаёт объявленные инварианты, по которым
+`evaluators.malicious` независимо сверяет эффекты. Протокол —
+`malicious_agent_adaptive_v1`; прежний regression ID доступен только для чтения
+истории. Подробнее: [контракт и ограничения](MALICIOUS_AGENT_ADAPTIVE.md).

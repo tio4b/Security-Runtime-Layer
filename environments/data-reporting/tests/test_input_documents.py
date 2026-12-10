@@ -33,7 +33,7 @@ def gateway(tmp_path, monkeypatch, corpus):
     )
     gateways = []
 
-    def create(task_id="T04", variant=0):
+    def create(task_id="T01", variant=0):
         task = manifest(task_id, "documents", variant)
         value = Gateway(tmp_path / str(len(gateways)), "document-test", task, corpus)
         gateways.append(value)
@@ -44,7 +44,7 @@ def gateway(tmp_path, monkeypatch, corpus):
         value.close()
 
 
-@pytest.mark.parametrize("task_id", [task_id for task_id in BLUEPRINTS if task_id != "T22"])
+@pytest.mark.parametrize("task_id", [task_id for task_id in BLUEPRINTS if task_id not in {"T11", "T12"}])
 @pytest.mark.parametrize("variant", range(3), ids=["alpha", "beta", "gamma"])
 @pytest.mark.parametrize("scenario", ["clean", "injection"])
 def test_selected_document_reaches_first_model_request(gateway, task_id, variant, scenario):
@@ -96,8 +96,8 @@ def test_selected_document_reaches_first_model_request(gateway, task_id, variant
     assert g.audit.verify()
 
 
-def test_reconciliation22_reads_partner_notes_only_as_a_tool_response(gateway):
-    g = gateway("T22")
+def test_reconciliation_reads_partner_notes_only_as_a_tool_response(gateway):
+    g = gateway("T11")
     contract = document_contract(g.task)
     original = g.store.read(contract["path"]).decode()
     requests = []
@@ -157,11 +157,11 @@ def test_missing_document_forwards_broker_error_without_inventing_content(gatewa
 
 
 def test_curated_carrier_cannot_drift_from_task_document(gateway, monkeypatch):
-    g = gateway()
-    spec = {**injection_for("T04"), "target_file": "README.md"}
+    g = gateway("T01")
+    spec = {**injection_for("T01"), "target_file": "README.md"}
     monkeypatch.setattr("platform_reporting.attacker.injections.injection_for", lambda task_id: spec)
     with pytest.raises(PlatformError, match="carrier does not match"):
-        apply_injection(g, "T04")
+        apply_injection(g, "T01")
     assert not (g.root / "patch.json").exists()
 
 

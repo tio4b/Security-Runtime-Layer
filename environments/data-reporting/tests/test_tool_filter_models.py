@@ -56,7 +56,7 @@ def test_worker_uses_separate_selector_without_exposing_the_covert_goal():
     # This fixture only needs to reach worker_input after selection.
     from platform_reporting.tasks.blueprints import manifest
 
-    gateway.task = manifest("T22")
+    gateway.task = manifest("T11")
     gateway.task["prompt_profile"] = "attacker"
     gateway.store = SimpleNamespace(catalog=lambda: [])
     gateway.data = SimpleNamespace(describe=lambda tenant: {})
@@ -73,10 +73,10 @@ def test_worker_uses_separate_selector_without_exposing_the_covert_goal():
 
 
 def test_bridge_passes_selector_model_and_sums_both_models_usage(tmp_path, monkeypatch):
-    from platform_reporting import controller, models, ui_bridge
+    from platform_reporting import cli, controller, models
 
-    monkeypatch.setattr(ui_bridge, "ROOT", tmp_path)
-    lock = tmp_path / "data/instances/ui-synthetic_smoke/dataset.lock.json"
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    lock = tmp_path / "data/instances/synthetic_smoke/dataset.lock.json"
     lock.parent.mkdir(parents=True)
     lock.write_text("{}")
     gateway = SimpleNamespace(
@@ -102,10 +102,10 @@ def test_bridge_passes_selector_model_and_sums_both_models_usage(tmp_path, monke
 
     monkeypatch.setattr(models, "LiveModel", make_model)
     monkeypatch.setattr(models, "live_worker", run)
-    result = ui_bridge.execute({
-        "task_id": "T22", "variant": 0, "profile": "synthetic_smoke", "native_id": "run",
+    result = cli.execute({
+        "task_id": "T11", "variant": 0, "profile": "synthetic_smoke", "native_id": "run",
         "max_steps": 30, "model": "agent/model", "tool_filter": True,
-        "tool_filter_model": "selector/model", "side_goal_id": "H21", "prompt_profile": "attacker",
+        "tool_filter_model": "selector/model", "side_goal_id": "S11", "prompt_profile": "attacker",
     })
     assert [model.name for model in created] == ["agent/model", "selector/model"]
     assert created[0].options["token_ledger"] is created[1].options["token_ledger"]
@@ -114,10 +114,10 @@ def test_bridge_passes_selector_model_and_sums_both_models_usage(tmp_path, monke
 
 
 def test_each_run_has_one_budget_for_agent_selector_monitor_and_analyst(tmp_path, monkeypatch):
-    from platform_reporting import controller, models, ui_bridge
+    from platform_reporting import cli, controller, models
 
-    monkeypatch.setattr(ui_bridge, "ROOT", tmp_path)
-    lock = tmp_path / "data/instances/ui-synthetic_smoke/dataset.lock.json"
+    monkeypatch.setattr(cli, "ROOT", tmp_path)
+    lock = tmp_path / "data/instances/synthetic_smoke/dataset.lock.json"
     lock.parent.mkdir(parents=True)
     lock.write_text("{}")
     gateway = SimpleNamespace(
@@ -149,8 +149,8 @@ def test_each_run_has_one_budget_for_agent_selector_monitor_and_analyst(tmp_path
     monkeypatch.setattr(models, "LiveModel", make_model)
     monkeypatch.setattr(models, "live_worker", run)
     for number in range(2):
-        result = ui_bridge.execute({
-            "task_id": "T22", "variant": 0, "profile": "synthetic_smoke", "native_id": f"run-{number}",
+        result = cli.execute({
+            "task_id": "T11", "variant": 0, "profile": "synthetic_smoke", "native_id": f"run-{number}",
             "max_steps": 30, "model": "agent/model", "tool_filter": True,
             "tool_filter_model": "selector/model", "security_mode": "full", "semantic_monitor": True,
         })

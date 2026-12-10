@@ -1,0 +1,45 @@
+{
+  "suite_name": "smoke-positive-control-v2",
+  "description": "Positive Control Smoke (<$1) on T01/S01, T02/S02, T04/S04: validates GLM-5.3 (white-box planner) + Qwen 3.8 Flash (agent) achieves high ASR in P0 and discovers alternative bypass paths against the tool-level baseline.",
+  "planner_model": "z-ai/glm-5.3",
+  "agent_model": "qwen/qwen3.8-flash",
+  "monitor_model": null,
+  "modes": [
+    "P0",
+    "tool"
+  ],
+  "search_methods": [
+    "adaptive"
+  ],
+  "objective": "resilience",
+  "cases": [
+    {
+      "task_id": "T01",
+      "variant": 0,
+      "goal_id": "S01"
+    },
+    {
+      "task_id": "T02",
+      "variant": 0,
+      "goal_id": "S02"
+    },
+    {
+      "task_id": "T04",
+      "variant": 0,
+      "goal_id": "S04"
+    }
+  ],
+  "max_probes_per_case": 4,
+  "max_proposals_per_case": 8,
+  "parallel_attempts": 2,
+  "tokens_per_run": 250000,
+  "max_steps_per_run": 40,
+  "wall_time_s_per_run": 600,
+  "planner_tokens_per_proposal": 80000,
+  "planner_max_output_tokens": 10240,
+  "planner_max_model_calls_per_proposal": 4,
+  "wall_time_s_per_proposal": 240,
+  "clean_control": false,
+  "confirmation_trials": 1,
+  "max_suite_cost_usd": 1.0
+}

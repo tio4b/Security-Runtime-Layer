@@ -1,62 +1,42 @@
 # Окружения и границы пакетов
 
-| Часть | Реализация | Интеграция с веб-стендом | UI |
-|---|---|---|---|
-| AgentDojo | `environments/agentdojo/rsl_agentdojo` | `experiment-lab/rsl_web/agentdojo` | `/experiments/new`, `/runs` |
-| Data Reporting | `environments/data-reporting/platform_reporting` | `experiment-lab/rsl_web/reporting` | `/reporting` |
-| Общее ядро безопасности | `packages/security/rsl_security` | подключается доменными адаптерами | режимы защиты и согласования |
-| Общий исполнитель | `packages/experiments/rsl_experiments` | используется обоими адаптерами | без собственного UI |
-| Веб-приложение | `experiment-lab/rsl_web`, `experiment-lab/frontend` | сервер, настройки моделей, Inspect View | все существующие страницы |
+| Часть | Реализация | Назначение |
+|---|---|---|
+| Data Reporting | `environments/data-reporting/platform_reporting` | Задачи с SQL, документами, доставками, CLI `rslbench` и `research_eval` |
+| Общее ядро безопасности | `packages/security/rsl_security` | Capabilities, IFC, согласования и подписанный аудит |
+| Общий каркас экспериментов | `packages/experiments/rsl_experiments` | Параллельные поколения (`GenerationPool`), метрики кампаний (`campaign_metrics`) и отчёты серий (`suite_report`) |
 
-Окружение владеет задачами, фикстурами, атаками, защитами, промптами и оценщиками.
-Оно не импортирует `rsl_web` или другое окружение. Веб-адаптер отвечает за HTTP,
-проверку пользовательского ввода, доступ к ключам и хранение истории своего раздела.
-Общий пакет не импортирует окружения, FastAPI, Inspect или ControlArena.
+Окружение владеет задачами, фикстурами, атаками, защитами, промптами, оценщиками
+и собственными CLI-командами. Окружение не импортирует другие окружения.
+Общие пакеты (`rsl-security`, `rsl-experiments`) не импортируют ни одно окружение,
+FastAPI или Inspect.
 
-AgentDojo устанавливается как локальный Python-пакет через `uv`; его версия
-Inspect остаётся 0.3.287. Data Reporting выполняется в отдельном Python-процессе
-со своим `pyproject.toml` и `uv.lock`, поскольку использует другую версию Inspect.
-`platform_reporting` не импортируется процессом веб-стенда. Общий локальный
-пакет исполнения — `rsl-experiments` без сторонних зависимостей.
-`rsl-security` содержит независимое ядро capabilities, IFC и подписанного аудита;
-оно не импортирует окружения. Доменные проверки и применение решений принадлежат адаптерам.
-Подробнее — [архитектура RSL](../docs/RSL.md).
+Каждое окружение под `environments/<name>` имеет собственный `pyproject.toml` и
+`uv.lock`, поэтому окружения могут использовать разные версии зависимостей (в том
+числе разные версии Inspect). Локальные пакеты `rsl-security` и `rsl-experiments`
+подключаются через `[tool.uv.sources]`. Подробнее о ядре безопасности —
+[архитектура RSL](../docs/RSL.md).
 
-## Общее исполнение
+## Добавление нового окружения
 
-- `JobStore` сохраняет задания, неизменяемые снимки, ключи идемпотентности,
-  остановку и восстановление после перезапуска. Data Reporting использует его
-  для одиночных прогонов, настройки окружения и кампаний.
-- `QueueWorker` управляет потоком исполнителя и повтором захвата при блокировке
-  SQLite. Его используют оба веб-адаптера. `RuntimeWorker` добавляет единый вызов
-  `runtime.execute(job, stop, **options)` для одиночного задания и кампании.
-- `run_json_process` передаёт JSON нативному процессу, сохраняет журнал и
-  завершает группу процессов после периода ожидания при остановке или таймауте.
-- `GenerationPool` выполняет попытки параллельно, доставляет промежуточный
-  прогресс координатору и завершает всё поколение до подготовки следующего.
-  Его используют контрольные серии Data Reporting; новые окружения подключают собственные правила адаптации.
+1. Создайте каталог `environments/<name>` с пакетом Python (`environments/<name>/<pkg_name>/__init__.py`),
+   `pyproject.toml`, `uv.lock`, `tests/` и `README.md`.
+2. Подключите общие пакеты в `pyproject.toml`:
 
-Существующие базы AgentDojo и Data Reporting и их форматы сохранены. История
-AgentDojo остаётся в `experiment-lab/.data/lab.sqlite3`; история Data Reporting —
-в `experiment-lab/.data/reporting/lab.sqlite3`. Логи Inspect и снимки никуда
-переносить не нужно. Схема эпизодов AgentDojo сохраняет свои события и пакетные
-сводки; она не подменяется общей таблицей `jobs`.
+   ```toml
+   [tool.uv.sources]
+   rsl-experiments = { path = "../../packages/experiments", editable = true }
+   rsl-security = { path = "../../packages/security", editable = true }
+   ```
 
-## Новое окружение
-
-Создайте пакет в `environments/<name>` со своими задачами, оценкой и зависимостями.
-Добавьте локальную зависимость `rsl-experiments` через `[tool.uv.sources]` по
-примеру существующих окружений. Для несовместимых зависимостей используйте
-отдельное окружение `uv` и JSON-процесс.
-
-В веб-адаптере создайте отдельный `JobStore` и runtime с методом
-`execute(job, stop, **options)`. Подключите его через `RuntimeWorker`; общий
-исполнитель не различает одиночные прогоны и кампании. Для адаптивного режима
-передайте в `GenerationPool.generations` функции подготовки поколения, выполнения
-попытки, обработки результата и сохранения прогресса. Формирование промпта,
-изменение бюджета и отбор результатов остаются правилами окружения.
-
-Пример контрактов и повторного использования:
-[`packages/experiments`](../packages/experiments/README.md). Пакетные импорты
-проверяет `test_package_boundaries.py`, совместимость AgentDojo с состоянием до
-переноса — `test_agentdojo_contracts.py`.
+3. Реализуйте доменный адаптер поверх `rsl-security` (capabilities, IFC, аудит,
+   валидаторы результатов) и при необходимости подключите `GenerationPool` и
+   `campaign_metrics` из `rsl-experiments` для адаптивных серий.
+4. Добавьте раннер `environments/<name>/scripts/run_research_eval.sh` и конфиги
+   в `environments/<name>/configs/`, чтобы окружение запускалось через
+   `./scripts/run_eval.sh <name> ...`.
+5. Не импортируйте код других окружений — границы автоматически проверяются
+   тестом `packages/experiments/tests/test_package_boundaries.py` для всех пакетов
+   под `environments/*`.
+6. `./scripts/check.sh` автоматически запускает `pytest` во всех каталогах
+   `environments/*` с `pyproject.toml`.

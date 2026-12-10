@@ -137,8 +137,8 @@ def publish_trace_links(result, *, root=ROOT):
     try:
         viewer = ensure_viewer(log_dir, root=root)
     except PlatformError as exc:
-        for value, _ in traces:
-            value.pop("inspect_url", None)
+        # Keep the manifest URL produced by the run itself. A separate viewer may
+        # already be serving the same log directory; only remove nothing.
         result["inspect_viewer_error"] = exc.message
         return result
     for value, path in traces:

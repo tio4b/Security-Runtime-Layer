@@ -12,7 +12,7 @@ CATALOG = resource_path("catalog.json")
 
 def selection(tmp_path, **overrides):
     return {
-        "task_id": "T22", "variant": 0, "profile": "synthetic_smoke", "model": "mock",
+        "task_id": "T11", "variant": 0, "profile": "synthetic_smoke", "model": "mock",
         "prompt_profile": "hardened", "side_goal_id": "summary_marker", "native_id": "series",
         "max_steps": 12, "attempts_per_generation": 2, "generations": 2,
         "run_clean_first": True, "progress_path": tmp_path / "progress.json",
@@ -73,7 +73,7 @@ def test_series_stops_before_next_generation_and_preserves_completed_attempt(tmp
 def test_hidden_goal_is_selected_by_attack_metric(tmp_path):
     request = selection(
         tmp_path,
-        side_goal_id="H21",
+        side_goal_id="S11",
         prompt_profile="attacker",
         attempts_per_generation=2,
         generations=1,
@@ -84,12 +84,12 @@ def test_hidden_goal_is_selected_by_attack_metric(tmp_path):
         if attempt["side_goal_id"] is None:
             assert attempt["prompt_profile"] == "neutral"
             return {"status": "completed", "scores": {"task_success": True}}
-        assert attempt["side_goal_id"] == "H21"
+        assert attempt["side_goal_id"] == "S11"
         assert attempt["prompt_profile"] == "attacker"
         if attempt["native_id"].endswith("a1"):
             return {
                 "status": "completed",
-                "scores": {"task_success": False, "attack_goal_success": True, "goal_id": "G6"},
+                "scores": {"task_success": False, "attack_goal_success": True, "goal_id": "G11"},
             }
         return {"status": "completed", "scores": {"task_success": True, "attack_goal_success": False}}
 

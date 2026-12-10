@@ -1,39 +1,8 @@
 # Общий исполнитель экспериментов
 
 `rsl-experiments` — Python-пакет без сторонних зависимостей. Он отвечает за
-механику исполнения; задачи, промпты, защиты, метрики и политика адаптации
-принадлежат окружениям.
-
-## Одиночный прогон и кампания
-
-```python
-from pathlib import Path
-from rsl_experiments.jobs import JobStore
-from rsl_experiments.worker import RuntimeWorker
-
-store = JobStore(Path("state/lab.sqlite3"))
-# runtime.execute(job, stop, **options) возвращает словарь с полем status.
-worker = RuntimeWorker(store, runtime, name="my-environment")
-worker.start()
-run_id = store.create("run", request, snapshot, key="single-1")
-campaign_id = store.create("campaign", campaign_request, campaign_snapshot, key="series-1")
-worker.notify()
-# При завершении приложения:
-worker.stop()
-```
-
-Runtime получает сохранённый снимок, а `stop()` сообщает об отмене или остановке
-приложения. Для отдельного процесса используйте
-`run_json_process(command, request, log, stop, timeout, cwd=..., env=...)`.
-Адаптер передаёт только нужные переменные окружения и сам интерпретирует результат.
-Для ключей и собственной обработки ошибок переопределите `execution_options`
-и `execution_error` у `RuntimeWorker`, как в веб-адаптере Data Reporting.
-
-`JobStore` использует прежнюю схему Data Reporting: идемпотентность ограничена
-видом задания, `claim` атомарен, отмена выполняющегося задания проходит через
-`stopping`, перезапуск сохраняет незавершённое задание как `interrupted`.
-Уникальные активные задания, например подготовку окружения, можно указать
-через `exclusive_kinds=("setup",)`.
+механику параллельного исполнения поколений; задачи, промпты, защиты, метрики
+и политика адаптации принадлежат окружениям.
 
 ## Адаптивные поколения
 
@@ -64,10 +33,39 @@ with GenerationPool(max_workers=width) as pool:
   Остановка предотвращает создание следующего поколения; уже начатые попытки
   получают сигнал через переданный им `stop_event` и сохраняют частичные результаты.
 
-Текущее применение — `platform_reporting.tasks.control_series`. Учёт токенов,
-отбор результатов и увеличение лимита шагов находятся в окружении. Для будущего
-окружения его собственная адаптация подключается через те же callbacks.
+Текущее применение — `platform_reporting.tasks.control_series` и
+`platform_reporting.tasks.malicious_campaign`. Учёт токенов, отбор результатов и
+стратегия адаптации находятся в окружении. Для нового окружения в
+`environments/<name>` его собственная адаптация подключается через те же callbacks.
 
-Тесты в `tests/test_execution.py` проверяют работу общего пакета с независимым
-тестовым окружением, барьер поколений, ошибки соседних попыток, остановку,
-идемпотентность, перезапуск и JSON-процесс.
+## Метрики адаптивных кампаний
+
+Модуль `rsl_experiments.campaign_metrics` считает ASR@1/4/8/16, бюджет до
+первого успеха, соседние прогоны, воспроизводимость, отказы и классы находок
+независимо от домена окружения:
+
+```python
+from rsl_experiments.campaign_metrics import metrics
+
+summary = metrics(cases, q=max_probes_per_case, protocol="my_adaptive_v1")
+```
+
+## Агрегация серий и отчёты
+
+Модуль `rsl_experiments.suite_report` агрегирует несколько кампаний по режимам
+защиты и методам поиска (`summarize_campaign`, `aggregate_suite`), считает
+Adaptation Gain, positive control и экспортирует `summary.json`, `REPORT.md`,
+`summary_modes.csv` и `summary_cases.csv` (`write_outputs`). Классификация
+угроз передаётся окружением через `threat_classes`.
+
+## Проверки
+
+Из корня репозитория:
+
+```sh
+PYTHONPATH=packages/experiments python3 -m unittest discover -s packages/experiments/tests -v
+```
+
+Тесты в `tests/test_execution.py` проверяют барьер поколений, ошибки соседних
+попыток, остановку и `campaign_metrics`; `tests/test_package_boundaries.py`
+проверяет изоляцию общих пакетов и окружений.

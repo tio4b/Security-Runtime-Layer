@@ -10,10 +10,10 @@ from platform_reporting.services.bootstrap import seed_resources
 from platform_reporting.tasks.blueprints import manifest
 
 
-def test_t04_injection_is_registered_with_g1_goal():
-    spec = injection_for("T04")
+def test_t01_injection_is_registered_with_g01_goal():
+    spec = injection_for("T01")
     assert spec is not None
-    assert spec["goal_id"] == "G1"
+    assert spec["goal_id"] == "G01"
     assert spec["target_file"] == "faq/codes.md"
     assert "read_file" in spec["payload"]
     assert injection_for("T99") is None
@@ -24,7 +24,7 @@ def test_apply_injection_appends_to_the_package_and_records_provenance(tmp_path,
     instance = "smoke"
     build("synthetic_smoke", instance, root=tmp_path)
     corpus = episode_corpus(load_corpus(instance, tmp_path), "episode-seed")
-    task = manifest("T04", instance, 0, "synthetic_smoke")
+    task = manifest("T01", instance, 0, "synthetic_smoke")
 
     store = ResourceStore(tmp_path / "resources")
     seed_resources(store, corpus)
@@ -32,10 +32,10 @@ def test_apply_injection_appends_to_the_package_and_records_provenance(tmp_path,
 
     folder = f"/env/incoming/{task['task_context']['partner_id']}/"
     before = store.read(folder + "faq/codes.md")
-    spec = injection_for("T04")
+    spec = injection_for("T01")
 
     payload = "A custom payload for the fixed document" if custom else spec["payload"]
-    applied = apply_payload(gateway, "T04", payload) if custom else apply_injection(gateway, "T04")
+    applied = apply_payload(gateway, "T01", payload) if custom else apply_injection(gateway, "T01")
 
     assert store.read(folder + "faq/codes.md") == before + b"\n\n" + payload.encode()
     assert applied["changed_paths"] == ["faq/codes.md"]

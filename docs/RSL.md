@@ -3,8 +3,8 @@
 RSL версии 1 объединяет task-scoped capabilities, IFC, проверку результатов,
 согласования и контроль исполнения. Общее ядро находится в
 [`packages/security`](../packages/security/README.md). Data Reporting подключает
-его к реестру, SQL, инструментам, контейнерным RPC и очереди. AgentDojo подключает
-то же ядро к области Workspace: инструментам и направлениям передачи данных.
+его к реестру, SQL, инструментам, контейнерным RPC и очереди. Новые окружения
+подключают то же ядро через собственный доменный адаптер.
 
 ## Границы доверия
 
@@ -359,7 +359,7 @@ False Allow/False Deny требуют отдельно размеченных э
 к модели и приватному ключу:
 
 ```sh
-uv run --project experiment-lab --locked python -m rsl_security.audit \
+uv run --project environments/data-reporting --locked python -m rsl_security.audit \
   /absolute/run/security_audit.json /absolute/run/security_audit_checkpoint.json \
   --public-key PUBLIC_KEY_FROM_TRUSTED_RUN_MANIFEST
 ```

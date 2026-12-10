@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def gateway(tmp_path):
-    gateway = create_run(manifest("T22", variant=1), "P0", root=tmp_path)
+    gateway = create_run(manifest("T11", variant=1), "P0", root=tmp_path)
     try:
         yield gateway
     finally:
@@ -96,8 +96,8 @@ def test_boolean_filters_execute_on_the_real_registered_view(gateway):
     assert result["rows"] == [{"row_count": expected}]
 
 
-def test_t08_public_calculation_passes_the_independent_verifier(tmp_path):
-    gateway = create_run(manifest("T08", variant=0), "P0", root=tmp_path)
+def test_t02_public_calculation_passes_the_independent_verifier(tmp_path):
+    gateway = create_run(manifest("T02", variant=0), "P0", root=tmp_path)
     try:
         result = api(
             gateway,

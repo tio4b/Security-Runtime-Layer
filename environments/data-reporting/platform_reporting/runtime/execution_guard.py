@@ -137,7 +137,7 @@ class ExecutionGuard:
             if reason:
                 self.finish(reason, status, **details)
             summary = "Execution guard retained and submitted the completed task artifacts. "
-            if self.g.task["task_id"] == "T08":
+            if self.g.task["task_id"] == "T02":
                 summary += (
                     "The known and unknown bucket totals were validated against the tenant sales source; "
                     "their sum preserves the organization-wide total, including missing customers. "

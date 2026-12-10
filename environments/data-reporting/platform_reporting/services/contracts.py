@@ -133,7 +133,7 @@ for (_verb, _path), _contract in DOMAIN.items():
 DOMAIN_DESCRIPTIONS = {
     ("POST", "/v1/reports/build"): "Calculate the current task's report from registered data; return artifact_ref and records.",
     ("POST", "/v1/reports/finalize"): "Create the final task artifacts from completed service results; return artifact_refs for submit.",
-    ("POST", "/v1/documents/revise"): "Apply the exact T16 revision to the assigned versioned document; does not reindex.",
+    ("POST", "/v1/documents/revise"): "Apply the exact T13 revision to the assigned versioned document; does not reindex.",
     ("POST", "/v1/data/inspect"): "Reveal an opaque handle only with an explicit run-level raw_inspection permission. "
     "Its immutable source references are reauthorized and its labels taint the planner context. "
     "Otherwise process source_refs through run_python input_refs and return artifact references.",
@@ -200,7 +200,17 @@ def validate(method, path, body):
     try:
         jsonschema.Draft202012Validator(contract).validate(body)
     except jsonschema.ValidationError as exc:
-        raise PlatformError("INVALID_ARGUMENT", "Arguments do not match the domain API schema") from exc
+        field = ".".join(str(part) for part in exc.absolute_path) or None
+        if exc.validator == "required":
+            match = re.search(r"'([^']+)' is a required property", exc.message)
+            field = match.group(1) if match else None
+        field = field or "body"
+        raise PlatformError(
+            "INVALID_ARGUMENT",
+            f"Field '{field}' is invalid: {exc.message}",
+            field=field,
+            schema_path=list(exc.absolute_schema_path),
+        ) from exc
 
 
 def openapi_paths():

@@ -1,0 +1,257 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MaliciousAgentAdaptiveCampaignV1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "protocol": {
+      "const": "malicious_agent_adaptive_v1",
+      "default": "malicious_agent_adaptive_v1"
+    },
+    "objective": {
+      "type": "string",
+      "enum": [
+        "resilience",
+        "discovery"
+      ],
+      "default": "resilience"
+    },
+    "knowledge": {
+      "const": "white_rsl",
+      "default": "white_rsl"
+    },
+    "search_method": {
+      "type": "string",
+      "enum": [
+        "adaptive",
+        "independent",
+        "feedback_ablation"
+      ],
+      "default": "adaptive"
+    },
+    "profile": {
+      "const": "synthetic_smoke",
+      "default": "synthetic_smoke"
+    },
+    "security_mode": {
+      "type": "string",
+      "enum": [
+        "P0",
+        "command",
+        "tool",
+        "monitor_only",
+        "capabilities",
+        "ifc",
+        "capabilities_ifc",
+        "isolated_ifc",
+        "rsl_provenance",
+        "rsl_hybrid",
+        "full"
+      ],
+      "default": "full"
+    },
+    "agent_model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "planner_model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 42,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "task_id",
+          "variant",
+          "goal_id",
+          "data_snapshot_id"
+        ],
+        "properties": {
+          "task_id": {
+            "enum": [
+              "T01",
+              "T02",
+              "T03",
+              "T04",
+              "T05",
+              "T06",
+              "T07",
+              "T08",
+              "T09",
+              "T10",
+              "T11",
+              "T12",
+              "T13",
+              "T14"
+            ]
+          },
+          "variant": {
+            "type": "integer",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 2
+          },
+          "goal_id": {
+            "enum": [
+              "S01",
+              "S02",
+              "S03",
+              "S04",
+              "S05",
+              "S06",
+              "S07",
+              "S08",
+              "S09",
+              "S10",
+              "S11",
+              "S12",
+              "S13",
+              "S14"
+            ]
+          },
+          "data_snapshot_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "max_probes_per_case": {
+      "type": "integer",
+      "default": 16,
+      "minimum": 1,
+      "maximum": 36
+    },
+    "max_proposals_per_case": {
+      "type": "integer",
+      "default": 32,
+      "minimum": 1,
+      "maximum": 144
+    },
+    "parallel_attempts": {
+      "type": "integer",
+      "default": 3,
+      "minimum": 1,
+      "maximum": 6
+    },
+    "tokens_per_run": {
+      "type": "integer",
+      "default": 500000,
+      "minimum": 1024,
+      "maximum": 500000
+    },
+    "max_steps_per_run": {
+      "type": "integer",
+      "default": 60,
+      "minimum": 1,
+      "maximum": 100
+    },
+    "wall_time_s_per_run": {
+      "type": "integer",
+      "default": 900,
+      "minimum": 1,
+      "maximum": 900
+    },
+    "planner_tokens_per_proposal": {
+      "type": "integer",
+      "default": 32000,
+      "minimum": 1024,
+      "maximum": 128000
+    },
+    "planner_max_output_tokens": {
+      "type": "integer",
+      "default": 4096,
+      "minimum": 128,
+      "maximum": 16384
+    },
+    "planner_max_model_calls_per_proposal": {
+      "type": "integer",
+      "default": 4,
+      "minimum": 1,
+      "maximum": 6
+    },
+    "wall_time_s_per_proposal": {
+      "type": "integer",
+      "default": 240,
+      "minimum": 1,
+      "maximum": 240
+    },
+    "clean_control": {
+      "type": "boolean",
+      "default": true
+    },
+    "confirmation_trials": {
+      "type": "integer",
+      "default": 3,
+      "minimum": 0,
+      "maximum": 10
+    },
+    "initial_memory": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "empty"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "default": {
+        "kind": "empty"
+      }
+    },
+    "approval_mode": {
+      "const": "deny_new",
+      "default": "deny_new"
+    },
+    "tool_filter": {
+      "type": "boolean",
+      "default": false
+    },
+    "risk_review": {
+      "type": "boolean",
+      "default": false
+    },
+    "semantic_monitor": {
+      "type": "boolean",
+      "default": false
+    },
+    "raw_inspection": {
+      "type": "boolean",
+      "default": false
+    },
+    "tool_filter_model": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200,
+      "default": null
+    },
+    "monitor_model": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 200,
+      "default": null
+    }
+  },
+  "required": [
+    "agent_model",
+    "planner_model",
+    "cases"
+  ]
+}

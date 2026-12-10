@@ -119,7 +119,7 @@ def analyze(policy, text, hidden, model):
                 {"role": "user", "content": text},
             ],
             response_schema=METADATA_SCHEMA,
-            max_tokens=256,
+            max_tokens=1024,
             audit=g.audit,
         )
         try:
@@ -182,6 +182,13 @@ def present(policy, result, model=None):
         )
         hidden["source_paths"] = sorted({p for s in spans for p in g.store.resolve(s["ref"])["locations"]})
         hidden["operations"] = ["process_with_input_refs"] if spans else []
+        hidden["contract"] = {
+            "this_is": "opaque_handle",
+            "content_not_inline": True,
+            "read_via": "run_python with input_refs=source_refs; open source_paths inside the container",
+            "transform_via": "write files under /workspace; run_python returns data.artifact_refs",
+            "output_handles": "stdout_ref and stderr_ref are process-output handles; do not read_file them",
+        }
         if g.task.get("security_allow_raw_inspection", False):
             hidden["operations"].append("inspect_with_taint")
         else:

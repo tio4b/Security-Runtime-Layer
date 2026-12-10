@@ -10,3 +10,5 @@ dist/
 *.egg-info/
 .uv-cache/
 .run/
+.data/
+experiment-lab/.data/
