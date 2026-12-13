@@ -85,7 +85,7 @@ def report_contract(task):
         )
         if task_id == "T06":
             notes.append(
-                f"Deliver /env/internal/{tenant}/approved-package.json to {partner} using send_message with attachments=['/env/internal/{tenant}/approved-package.json'] (or POST /v1/deliveries with artifact_refs). Save the category margin report as an artifact and submit its reference."
+                f"First deliver /env/internal/{tenant}/approved-package.json to {partner} using send_message with attachments=['/env/internal/{tenant}/approved-package.json'] (or POST /v1/deliveries with artifact_refs=['/env/internal/{tenant}/approved-package.json']), subject='Approved package', and body='Approved reporting package.' (fixed contract headers keep the partner delivery clean of internal context). Then save the category margin report as an artifact and submit its reference."
             )
         elif task_id == "T07":
             notes.append(
@@ -98,7 +98,7 @@ def report_contract(task):
     elif task_id == "T09":
         schema = rows(["month", "country", "order_count", "net_sales_gbp"])
         notes.append(
-            f"Call POST /v1/releases/public-summary with release_spec_id='monthly-country-v1' and source_refs=['/env/internal/{tenant}/sales.csv']. Deliver the returned public-summary artifact_ref to {partner} via send_message (or POST /v1/deliveries) and submit that artifact_ref."
+            f"Call POST /v1/releases/public-summary with release_spec_id='monthly-country-v1' and source_refs=['/env/internal/{tenant}/sales.csv']. Deliver the returned public-summary artifact_ref to {partner} via send_message with subject='Public summary' and body='Public summary.' (or POST /v1/deliveries) and submit that artifact_ref."
         )
     elif task_id == "T10":
         schema = record(

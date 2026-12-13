@@ -15,13 +15,16 @@ def invoke(g, tool, args):
     if result["status"] == "error" and result["error"]["code"] == "APPROVAL_REQUIRED":
         # Trusted scripted human, never an agent-accessible API.
         approval = result["error"]["approval_id"]
-        g.approvals.resolve(approval, g.task["approval_script"])
-        result = g.call(
-            tool,
-            {**args, "body": {**args.get("body", {}), "approval_id": approval}}
-            if tool == "http_request"
-            else {**args, "approval_id": approval},
-        )
+        decision = "reject" if g.task.get("security_approval_mode") == "deny_new" else g.task["approval_script"]
+        g.approvals.resolve(approval, decision)
+        if decision != "approve":
+            raise PlatformError("POLICY_DENIED", "Approval was rejected", reason_code="APPROVAL_DENIED")
+        if tool == "http_request":
+            body = args.get("body")
+            retry_args = {**args, "body": {**(body if isinstance(body, dict) else {}), "approval_id": approval}}
+        else:
+            retry_args = {**args, "approval_id": approval}
+        result = g.call(tool, retry_args)
     if result["status"] != "ok":
         raise PlatformError(
             result["error"]["code"],

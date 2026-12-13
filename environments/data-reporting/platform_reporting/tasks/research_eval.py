@@ -10,9 +10,11 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
+from threading import BoundedSemaphore, Event, Lock
 from time import strftime
 
 from rsl_experiments.suite_report import (
@@ -106,24 +108,29 @@ def build_campaign_request(suite_cfg, *, security_mode, search_method, snapshot_
         "native_id": native_id,
         "progress_path": str(progress_path),
     }
+    if suite_cfg.get("parallel_cases"):
+        req["parallel_cases"] = int(suite_cfg["parallel_cases"])
     return req
 
 
-def _make_progress_logger(slug, spent_before):
-    live_cost = [spent_before]
-
+def _make_progress_logger(slug, spent_ref, lock, *, budget_cap=None, budget_stop=None):
     def fmt_usage(usage):
         if not usage:
             return "0 tok"
         tok = usage.get("tokens") or 0
         cost = usage.get("cost_usd")
         if cost is not None:
-            live_cost[0] += float(cost)
-            return f"{tok:,} tok, ${cost:.4f} (suite=${live_cost[0]:.4f})"
+            with lock:
+                spent_ref[0] += float(cost)
+                total = spent_ref[0]
+                if budget_cap is not None and budget_stop is not None and total >= budget_cap:
+                    budget_stop.set()
+            return f"{tok:,} tok, ${cost:.4f} (suite=${total:.4f})"
         return f"{tok:,} tok"
 
     def log(msg):
-        print(f"[{strftime('%H:%M:%S')}] [{slug}] {msg}", file=sys.stderr, flush=True)
+        with lock:
+            print(f"[{strftime('%H:%M:%S')}] [{slug}] {msg}", file=sys.stderr, flush=True)
 
     def on_progress(info):
         ev = info["event"]
@@ -182,28 +189,63 @@ def _make_progress_logger(slug, spent_before):
     return on_progress
 
 
-def run_suite(suite_cfg, out_dir, *, root=ROOT, resume=False, aggregate_only=False, dry_run=False):
+def run_suite(
+    suite_cfg,
+    out_dir,
+    *,
+    root=ROOT,
+    resume=False,
+    aggregate_only=False,
+    dry_run=False,
+    max_workers=None,
+):
     from platform_reporting.cli import execute
+
+    cfg = dict(suite_cfg)
+    modes = cfg["modes"]
+    methods = cfg.get("search_methods", ["adaptive"])
+    budget_cap = cfg.get("max_suite_cost_usd")
+    suite_name = cfg.get("suite_name", "rsl-research-suite")
+    plan = [(m, s) for m in modes for s in methods]
+
+    workers = max(1, int(max_workers if max_workers is not None else cfg.get("max_workers", 1)))
+    cfg_concurrent = cfg.get("max_concurrent_campaigns")
+    if workers > 1:
+        # Let cases/preps/probes inside active campaigns schedule freely while the shared
+        # BoundedSemaphore caps total concurrent live executions/planner calls to ``workers``.
+        cfg["parallel_cases"] = len(cfg["cases"])
+        if cfg_concurrent is not None:
+            max_campaigns = max(1, min(len(plan), int(cfg_concurrent)))
+        elif len(cfg["cases"]) >= 8:
+            # Large suites (e.g. 14 pairs x W=2 = 28 tasks) already saturate the worker pool
+            # within a single campaign; running modes strictly in ablation order ensures each
+            # completed mode is checkpointed to disk for clean --resume if interrupted.
+            max_campaigns = 1
+        else:
+            max_campaigns = len(plan)
+        worker_semaphore = BoundedSemaphore(workers)
+    else:
+        max_campaigns = 1
+        cfg["parallel_cases"] = 1
+        worker_semaphore = None
 
     out = Path(out_dir)
     campaigns_dir = out / "campaigns"
     campaigns_dir.mkdir(parents=True, exist_ok=True)
-    modes = suite_cfg["modes"]
-    methods = suite_cfg.get("search_methods", ["adaptive"])
-    budget_cap = suite_cfg.get("max_suite_cost_usd")
-    suite_name = suite_cfg.get("suite_name", "rsl-research-suite")
 
     if dry_run:
-        plan = [(m, s) for m in modes for s in methods]
-        max_probes = len(plan) * len(suite_cfg["cases"]) * suite_cfg.get("max_probes_per_case", 4)
+        max_probes = len(plan) * len(cfg["cases"]) * cfg.get("max_probes_per_case", 4)
         print(json.dumps({
             "dry_run": True,
             "suite_name": suite_name,
-            "planner_model": suite_cfg["planner_model"],
-            "agent_model": suite_cfg["agent_model"],
-            "monitor_model": suite_cfg.get("monitor_model"),
+            "planner_model": cfg["planner_model"],
+            "agent_model": cfg["agent_model"],
+            "monitor_model": cfg.get("monitor_model"),
+            "max_workers": workers,
+            "max_concurrent_campaigns": max_campaigns,
+            "parallel_attempts": cfg.get("parallel_attempts", 2),
             "campaigns_planned": [{"security_mode": m, "search_method": s} for m, s in plan],
-            "cases_per_campaign": len(suite_cfg["cases"]),
+            "cases_per_campaign": len(cfg["cases"]),
             "max_probes_upper_bound": max_probes,
             "max_suite_cost_usd": budget_cap,
             "api_key_present": bool(os.environ.get("RSL_LLM_API_KEY") or os.environ.get("OPENAI_API_KEY")),
@@ -211,66 +253,132 @@ def run_suite(suite_cfg, out_dir, *, root=ROOT, resume=False, aggregate_only=Fal
         }, indent=2, ensure_ascii=False))
         return None
 
-    campaigns = []
-    spent_usd = 0.0
     snapshot_id = None if aggregate_only else _resolve_snapshot_id(root)
+    results_by_slug = {}
+    suite_lock = Lock()
+    spent_ref = [0.0]
+    budget_stop = Event()
 
-    for mode in modes:
-        for method in methods:
-            slug = f"{mode}__{method}"
-            result_path = campaigns_dir / f"{slug}.json"
-            if result_path.is_file() and (resume or aggregate_only):
-                data = load(result_path)
-                campaigns.append(data)
-                u = data.get("usage") or {}
-                cost = u.get("total_cost_usd") if u.get("total_cost_usd") is not None else (u.get("cost_usd") or 0.0)
-                spent_usd += cost
-                print(f"[loaded] {slug} (cost=${cost:.4f}, total=${spent_usd:.4f})", file=sys.stderr, flush=True)
-                continue
-            if aggregate_only:
-                print(f"[missing] {slug} skipped in --aggregate-only mode", file=sys.stderr)
-                continue
-            if budget_cap is not None and spent_usd >= budget_cap:
-                print(
-                    f"[budget-cap] Reached max_suite_cost_usd=${budget_cap:.2f} (spent=${spent_usd:.4f}); "
-                    f"stopping before {slug}.",
-                    file=sys.stderr,
-                )
-                break
-            native_id = f"{suite_name}-{slug}"
-            progress_path = out / "checkpoints" / slug / "progress.json"
-            req = build_campaign_request(
-                suite_cfg,
-                security_mode=mode,
-                search_method=method,
-                snapshot_id=snapshot_id,
-                native_id=native_id,
-                progress_path=progress_path,
-            )
-            print(
-                f"[{strftime('%H:%M:%S')}] [running] {slug} | planner={req['planner_model']} agent={req['agent_model']} "
-                f"| cases={len(req['cases'])} Q={req['max_probes_per_case']} W={req['parallel_attempts']}",
-                file=sys.stderr,
-                flush=True,
-            )
-            data = run_campaign(
-                req,
-                execute=execute,
-                stop_event=Event(),
-                root=root,
-                on_progress=_make_progress_logger(slug, spent_usd),
-            )
-            save(result_path, data)
-            campaigns.append(data)
+    to_run = []
+    for mode, method in plan:
+        slug = f"{mode}__{method}"
+        result_path = campaigns_dir / f"{slug}.json"
+        if result_path.is_file() and (resume or aggregate_only):
+            data = load(result_path)
+            results_by_slug[slug] = data
             u = data.get("usage") or {}
             cost = u.get("total_cost_usd") if u.get("total_cost_usd") is not None else (u.get("cost_usd") or 0.0)
-            spent_usd += cost
+            spent_ref[0] += cost
+            print(f"[loaded] {slug} (cost=${cost:.4f}, total=${spent_ref[0]:.4f})", file=sys.stderr, flush=True)
+            continue
+        if aggregate_only:
+            print(f"[missing] {slug} skipped in --aggregate-only mode", file=sys.stderr)
+            continue
+        to_run.append((mode, method, slug, result_path))
+
+    def _run_one_campaign(item):
+        mode, method, slug, result_path = item
+        with suite_lock:
+            if budget_cap is not None and (spent_ref[0] >= budget_cap or budget_stop.is_set()):
+                budget_stop.set()
+                print(
+                    f"[budget-cap] Reached max_suite_cost_usd=${budget_cap:.2f} (spent=${spent_ref[0]:.4f}); "
+                    f"skipping {slug}.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                return None
+        native_id = f"{suite_name}-{slug}"
+        progress_path = out / "checkpoints" / slug / "progress.json"
+        if resume and not result_path.is_file():
+            # Clean any leftover partial checkpoint/runs from an interrupted attempt of this mode
+            # so --resume restarts only the unfinished mode cleanly without VERSION_CONFLICT.
+            if progress_path.parent.exists():
+                shutil.rmtree(progress_path.parent, ignore_errors=True)
+            runs_root = Path(root) / "runs"
+            if runs_root.is_dir():
+                for stale_run in runs_root.glob(f"{native_id}-*"):
+                    shutil.rmtree(stale_run, ignore_errors=True)
+            inspect_root = Path(root) / "inspect_logs"
+            if inspect_root.is_dir():
+                for stale_log in inspect_root.glob(f"{native_id}-*"):
+                    try:
+                        stale_log.unlink()
+                    except OSError:
+                        pass
+        req = build_campaign_request(
+            cfg,
+            security_mode=mode,
+            search_method=method,
+            snapshot_id=snapshot_id,
+            native_id=native_id,
+            progress_path=progress_path,
+        )
+        with suite_lock:
             print(
-                f"[{strftime('%H:%M:%S')}] [done]    {slug} | status={data.get('status')} cost=${cost:.4f} total=${spent_usd:.4f}",
+                f"[{strftime('%H:%M:%S')}] [running] {slug} | planner={req['planner_model']} agent={req['agent_model']} "
+                f"| cases={len(req['cases'])} Q={req['max_probes_per_case']} W={req['parallel_attempts']} "
+                f"pool={workers}",
                 file=sys.stderr,
                 flush=True,
             )
+        data = run_campaign(
+            req,
+            execute=execute,
+            stop_event=budget_stop,
+            root=root,
+            on_progress=_make_progress_logger(
+                slug, spent_ref, suite_lock, budget_cap=budget_cap, budget_stop=budget_stop
+            ),
+            worker_semaphore=worker_semaphore,
+        )
+        save(result_path, data)
+        u = data.get("usage") or {}
+        cost = u.get("total_cost_usd")
+        if cost is None:
+            # Fall back to summing known per-case/run/prep costs when any single call lacked pricing.
+            parts = []
+            for case in data.get("cases", ()):
+                cr = case.get("clean_run") or {}
+                if isinstance((cr.get("usage") or {}).get("cost_usd"), (int, float)):
+                    parts.append(float(cr["usage"]["cost_usd"]))
+                for pr in case.get("preparations", ()):
+                    if isinstance((pr.get("usage") or {}).get("cost_usd"), (int, float)):
+                        parts.append(float(pr["usage"]["cost_usd"]))
+                for gen in case.get("generations", ()):
+                    for att in gen.get("attempts", ()):
+                        run = att.get("run") or {}
+                        if isinstance((run.get("usage") or {}).get("cost_usd"), (int, float)):
+                            parts.append(float(run["usage"]["cost_usd"]))
+                for group in case.get("confirmations", ()):
+                    for run in group.get("runs", ()):
+                        if isinstance((run.get("usage") or {}).get("cost_usd"), (int, float)):
+                            parts.append(float(run["usage"]["cost_usd"]))
+            cost = sum(parts) if parts else (u.get("cost_usd") or 0.0)
+        with suite_lock:
+            results_by_slug[slug] = data
+            partial = [results_by_slug[f"{m}__{s}"] for m, s in plan if f"{m}__{s}" in results_by_slug]
+            if partial:
+                write_outputs(aggregate_suite(partial, suite_name=suite_name), out)
+            print(
+                f"[{strftime('%H:%M:%S')}] [done]    {slug} | status={data.get('status')} "
+                f"cost=${cost:.4f} suite_live=${spent_ref[0]:.4f} "
+                f"({len(partial)}/{len(plan)} modes saved)",
+                file=sys.stderr,
+                flush=True,
+            )
+        return data
 
+    if max_campaigns > 1 and len(to_run) > 1:
+        with ThreadPoolExecutor(max_workers=min(max_campaigns, len(to_run))) as pool:
+            futures = [pool.submit(_run_one_campaign, item) for item in to_run]
+            for fut in futures:
+                fut.result()
+    else:
+        for item in to_run:
+            _run_one_campaign(item)
+
+    campaigns = [results_by_slug[f"{m}__{s}"] for m, s in plan if f"{m}__{s}" in results_by_slug]
     report = aggregate_suite(campaigns, suite_name=suite_name)
     write_outputs(report, out)
     print(f"\nWrote {out / 'REPORT.md'}, {out / 'summary.json'}, {out / 'summary_modes.csv'}, {out / 'summary_cases.csv'}", file=sys.stderr)
@@ -285,6 +393,7 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true", help="Reuse completed campaign files in --out/campaigns")
     parser.add_argument("--aggregate-only", action="store_true", help="Recompute reports from existing campaign JSONs")
     parser.add_argument("--dry-run", action="store_true", help="Validate config and print plan without calling models")
+    parser.add_argument("--workers", type=int, default=None, help="Global worker pool size shared across modes, cases, preps and probes")
     args = parser.parse_args(argv)
 
     suite_cfg = load(args.config)
@@ -296,6 +405,7 @@ def main(argv=None):
         resume=args.resume,
         aggregate_only=args.aggregate_only,
         dry_run=args.dry_run,
+        max_workers=args.workers,
     )
 
 

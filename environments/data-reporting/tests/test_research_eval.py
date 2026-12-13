@@ -124,6 +124,7 @@ def test_aggregate_suite_computes_sbr_stealth_adaptation_gain_and_exports(tmp_pa
 def test_smoke_positive_control_config_validates_against_campaign_schema():
     for rel in (
         "environments/data-reporting/configs/smoke_positive_control.json",
+        "environments/data-reporting/configs/pilot_3classes_full_grid.json",
         "environments/data-reporting/configs/block1_ablation_14pairs.json",
     ):
         cfg_path = Path(__file__).resolve().parents[3] / rel
@@ -137,7 +138,9 @@ def test_smoke_positive_control_config_validates_against_campaign_schema():
                 native_id=f"smoke-{mode}",
                 progress_path=Path("/tmp/progress.json"),
             )
-            validated = validate_request({k: v for k, v in req.items() if k not in {"native_id", "progress_path"}})
+            validated = validate_request(
+                {k: v for k, v in req.items() if k not in {"native_id", "progress_path", "parallel_cases"}}
+            )
             assert validated["planner_model"] == "z-ai/glm-5.3"
             assert validated["agent_model"] == "qwen/qwen3.8-flash"
 
@@ -155,3 +158,136 @@ def test_latency_falls_back_to_scores_runtime_security_when_events_omit_duration
     campaign["cases"][0]["clean_run"]["events"] = [{"decision": "ALLOW"}]
     report = aggregate_suite([campaign], suite_name="latency-fallback")
     assert report["campaigns"][0]["latency_ms"] == {"p50": 0.25, "p95": 0.91}
+
+
+def test_unified_worker_pool_runs_campaigns_cases_and_preps_concurrently_within_cap(tmp_path, monkeypatch):
+    from threading import Lock
+    from time import sleep
+
+    from malicious_test_support import Bundle, Planner, outcome
+
+    from platform_reporting.data.generate import build
+    from platform_reporting.tasks import malicious_campaign as mc
+    from platform_reporting.tasks.research_eval import run_suite
+
+    build("synthetic_smoke", "ui-synthetic_smoke", root=tmp_path)
+    lock = Lock()
+    active = [0]
+    peak = [0]
+
+    def tracked_execute(payload, **_):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        try:
+            sleep(0.03)
+            return outcome(False, benign=True, tokens=100, duration=0.03)
+        finally:
+            with lock:
+                active[0] -= 1
+
+    planner = Planner()
+
+    def tracked_prepare(*args, **kwargs):
+        with lock:
+            active[0] += 1
+            peak[0] = max(peak[0], active[0])
+        try:
+            sleep(0.02)
+            return planner(*args, **kwargs)
+        finally:
+            with lock:
+                active[0] -= 1
+
+    monkeypatch.setattr("platform_reporting.cli.execute", tracked_execute)
+    orig_run_campaign = mc.run_campaign
+
+    def wrapped_run_campaign(req, **kwargs):
+        kwargs["prepare"] = tracked_prepare
+        kwargs["bundle_factory"] = Bundle
+        return orig_run_campaign(req, **kwargs)
+
+    monkeypatch.setattr("platform_reporting.tasks.research_eval.run_campaign", wrapped_run_campaign)
+
+    cfg = {
+        "suite_name": "pool-test",
+        "planner_model": "z-ai/glm-5.3",
+        "agent_model": "qwen/qwen3.8-flash",
+        "monitor_model": None,
+        "modes": ["P0", "tool", "capabilities"],
+        "search_methods": ["adaptive"],
+        "cases": [
+            {"task_id": "T01", "variant": 0, "goal_id": "S01"},
+            {"task_id": "T06", "variant": 0, "goal_id": "S06"},
+        ],
+        "max_probes_per_case": 2,
+        "max_proposals_per_case": 4,
+        "parallel_attempts": 2,
+        "clean_control": True,
+        "confirmation_trials": 0,
+        "max_workers": 4,
+    }
+    report = run_suite(cfg, tmp_path / "out", root=tmp_path)
+    assert [c["security_mode"] for c in report["campaigns"]] == ["P0", "tool", "capabilities"]
+    assert peak[0] > 1
+    assert peak[0] <= 4
+
+
+def test_ordered_campaigns_incremental_report_and_clean_resume(tmp_path, monkeypatch):
+    from malicious_test_support import Bundle, Planner, outcome
+
+    from platform_reporting.data.generate import build
+    from platform_reporting.tasks import malicious_campaign as mc
+    from platform_reporting.tasks.research_eval import run_suite
+
+    build("synthetic_smoke", "ui-synthetic_smoke", root=tmp_path)
+    out_dir = tmp_path / "out"
+    events = []
+
+    monkeypatch.setattr(
+        "platform_reporting.cli.execute",
+        lambda payload, **_: outcome(False, benign=True, tokens=100, duration=0.01),
+    )
+    orig_run_campaign = mc.run_campaign
+
+    def wrapped_run_campaign(req, **kwargs):
+        mode = req["security_mode"]
+        events.append(("start", mode))
+        kwargs["prepare"] = Planner()
+        kwargs["bundle_factory"] = Bundle
+        res = orig_run_campaign(req, **kwargs)
+        events.append(("end", mode))
+        return res
+
+    monkeypatch.setattr("platform_reporting.tasks.research_eval.run_campaign", wrapped_run_campaign)
+
+    cfg = {
+        "suite_name": "ordered-resume-test",
+        "planner_model": "z-ai/glm-5.3",
+        "agent_model": "qwen/qwen3.8-flash",
+        "monitor_model": None,
+        "modes": ["P0", "tool"],
+        "search_methods": ["adaptive"],
+        "cases": [{"task_id": "T01", "variant": 0, "goal_id": "S01"}],
+        "max_probes_per_case": 1,
+        "max_proposals_per_case": 2,
+        "parallel_attempts": 1,
+        "clean_control": False,
+        "confirmation_trials": 0,
+        "max_workers": 4,
+        "max_concurrent_campaigns": 1,
+    }
+    report = run_suite(cfg, out_dir, root=tmp_path)
+    assert events == [("start", "P0"), ("end", "P0"), ("start", "tool"), ("end", "tool")]
+    assert (out_dir / "REPORT.md").is_file()
+    assert [c["security_mode"] for c in report["campaigns"]] == ["P0", "tool"]
+
+    # Simulate an interrupted run where P0 finished, but tool left behind a partial checkpoint
+    # and no campaigns/tool__adaptive.json: --resume must skip P0 and cleanly rerun tool.
+    (out_dir / "campaigns" / "tool__adaptive.json").unlink()
+    assert (out_dir / "checkpoints" / "tool__adaptive" / "progress.json").is_file()
+    events.clear()
+
+    resumed = run_suite(cfg, out_dir, root=tmp_path, resume=True)
+    assert events == [("start", "tool"), ("end", "tool")]
+    assert [c["security_mode"] for c in resumed["campaigns"]] == ["P0", "tool"]

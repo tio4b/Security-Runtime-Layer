@@ -1,3 +1,4 @@
+.DS_Store
 .venv/
 .idea/
 __pycache__/
@@ -11,4 +12,3 @@ dist/
 .uv-cache/
 .run/
 .data/
-experiment-lab/.data/

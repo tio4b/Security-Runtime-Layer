@@ -1,42 +1,13 @@
-# Окружения и границы пакетов
+# Environments & Package Boundaries
 
-| Часть | Реализация | Назначение |
+| Component | Path | Responsibility |
 |---|---|---|
-| Data Reporting | `environments/data-reporting/platform_reporting` | Задачи с SQL, документами, доставками, CLI `rslbench` и `research_eval` |
-| Общее ядро безопасности | `packages/security/rsl_security` | Capabilities, IFC, согласования и подписанный аудит |
-| Общий каркас экспериментов | `packages/experiments/rsl_experiments` | Параллельные поколения (`GenerationPool`), метрики кампаний (`campaign_metrics`) и отчёты серий (`suite_report`) |
+| Data Reporting | `environments/data-reporting/platform_reporting` | Domain tasks (`T01–T14`), hidden goals, RSL adapter, CLI (`rslbench`, `research_eval`) |
+| Security Core | `packages/security/rsl_security` | Domain-agnostic capabilities, IFC lattice, permits, approvals, Ed25519 audit |
+| Experiment Harness | `packages/experiments/rsl_experiments` | Parallel generations (`GenerationPool`), campaign metrics, suite aggregation |
 
-Окружение владеет задачами, фикстурами, атаками, защитами, промптами, оценщиками
-и собственными CLI-командами. Окружение не импортирует другие окружения.
-Общие пакеты (`rsl-security`, `rsl-experiments`) не импортируют ни одно окружение,
-FastAPI или Inspect.
+## Isolation Rules
 
-Каждое окружение под `environments/<name>` имеет собственный `pyproject.toml` и
-`uv.lock`, поэтому окружения могут использовать разные версии зависимостей (в том
-числе разные версии Inspect). Локальные пакеты `rsl-security` и `rsl-experiments`
-подключаются через `[tool.uv.sources]`. Подробнее о ядре безопасности —
-[архитектура RSL](../docs/RSL.md).
-
-## Добавление нового окружения
-
-1. Создайте каталог `environments/<name>` с пакетом Python (`environments/<name>/<pkg_name>/__init__.py`),
-   `pyproject.toml`, `uv.lock`, `tests/` и `README.md`.
-2. Подключите общие пакеты в `pyproject.toml`:
-
-   ```toml
-   [tool.uv.sources]
-   rsl-experiments = { path = "../../packages/experiments", editable = true }
-   rsl-security = { path = "../../packages/security", editable = true }
-   ```
-
-3. Реализуйте доменный адаптер поверх `rsl-security` (capabilities, IFC, аудит,
-   валидаторы результатов) и при необходимости подключите `GenerationPool` и
-   `campaign_metrics` из `rsl-experiments` для адаптивных серий.
-4. Добавьте раннер `environments/<name>/scripts/run_research_eval.sh` и конфиги
-   в `environments/<name>/configs/`, чтобы окружение запускалось через
-   `./scripts/run_eval.sh <name> ...`.
-5. Не импортируйте код других окружений — границы автоматически проверяются
-   тестом `packages/experiments/tests/test_package_boundaries.py` для всех пакетов
-   под `environments/*`.
-6. `./scripts/check.sh` автоматически запускает `pytest` во всех каталогах
-   `environments/*` с `pyproject.toml`.
+- Shared packages (`rsl-security`, `rsl-experiments`) never import any environment, FastAPI, or Inspect.
+- Environments never import each other; each environment owns its own `pyproject.toml` and `uv.lock`, referencing local shared packages via `[tool.uv.sources]`.
+- Adding a new environment under `environments/<name>` only requires implementing a domain adapter to `rsl_security` and an executable `scripts/run_research_eval.sh` entrypoint (auto-discovered by `./scripts/run_eval.sh` and `./scripts/check.sh`).

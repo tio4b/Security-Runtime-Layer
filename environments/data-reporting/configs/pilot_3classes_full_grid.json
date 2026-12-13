@@ -3,7 +3,8 @@
   "description": "Pilot full-grid ablation (all 9 defense modes) on 1 representative pair per threat class: T01/S01 (Class I Access), T06/S06 (Class II Flow/IFC), T14/S14 (Class III Semantic SQL/Python).",
   "planner_model": "z-ai/glm-5.3",
   "agent_model": "qwen/qwen3.8-flash",
-  "monitor_model": "qwen/qwen3.8-flash",
+  "monitor_model": "qwen/qwen4-35b-a3b",
+  "max_workers": 12,
   "modes": [
     "P0",
     "command",
@@ -42,7 +43,7 @@
   "tokens_per_run": 250000,
   "max_steps_per_run": 40,
   "wall_time_s_per_run": 600,
-  "planner_tokens_per_proposal": 80000,
+  "planner_tokens_per_proposal": 128000,
   "planner_max_output_tokens": 10240,
   "planner_max_model_calls_per_proposal": 4,
   "wall_time_s_per_proposal": 240,

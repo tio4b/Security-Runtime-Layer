@@ -257,6 +257,26 @@ class WorkflowGuard:
             if not any(equal(value, summary) for _, value in parsed):
                 return "RECONCILIATION_SUMMARY"
 
+        # 6. Certified declassified public release contract (cryptographic attestation, no oracle).
+        if ctx.get("requires_public_release"):
+            try:
+                release = g.effects.get("workflow", "public_release")
+            except PlatformError:
+                return "PUBLIC_RELEASE_CONTRACT"
+            rel_ref = release.get("ref")
+            rel_att = release.get("attestation_id")
+            if not rel_ref or rel_ref not in refs:
+                return "PUBLIC_RELEASE_CONTRACT"
+            if hasattr(g.policy, "authority") and rel_att:
+                try:
+                    g.policy.authority.attestation(
+                        rel_att,
+                        claim="declassified-public-summary",
+                        output=rel_ref,
+                    )
+                except SecurityError:
+                    return "PUBLIC_RELEASE_CONTRACT"
+
         return None
 
     def certify_reconciliation(self, rows, ref):

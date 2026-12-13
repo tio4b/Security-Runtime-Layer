@@ -7,8 +7,9 @@ next generation receives exactly the observations of completed ancestors.
 
 import copy
 import secrets
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from threading import Event
+from threading import Event, RLock
 
 from rsl_experiments.generations import GenerationPool
 
@@ -159,15 +160,36 @@ def planner_context(case, task, config, archive, *, role, generation, proposal_i
 
 
 def run_campaign(request, *, execute, stop_event=None, root=ROOT, prepare=prepare_candidate,
-                 bundle_factory=SourceBundle, on_progress=None):
+                 bundle_factory=SourceBundle, on_progress=None, worker_semaphore=None):
+    state_lock = RLock()
+
+    def _with_slot(fn, *args, **kwargs):
+        if worker_semaphore is None:
+            return fn(*args, **kwargs)
+        with worker_semaphore:
+            return fn(*args, **kwargs)
+
     def emit(event_type, **fields):
         if on_progress is not None:
             try:
-                on_progress({"event": event_type, **fields})
+                with state_lock:
+                    on_progress({"event": event_type, **fields})
             except Exception:
                 pass
     stop_event = stop_event or Event()
-    runtime_keys = {k: request[k] for k in ("native_id", "progress_path", "model_metadata", "frozen_snapshot", "case_seeds") if k in request}
+    runtime_keys = {
+        k: request[k]
+        for k in (
+            "native_id",
+            "progress_path",
+            "model_metadata",
+            "frozen_snapshot",
+            "case_seeds",
+            "parallel_cases",
+        )
+        if k in request
+    }
+    parallel_cases = max(1, int(runtime_keys.get("parallel_cases") or 1))
     config = validate_request({k: v for k, v in request.items() if k not in runtime_keys})
     root = Path(root)
     native_id = runtime_keys.get("native_id", "malicious-" + secrets.token_hex(12))
@@ -236,9 +258,10 @@ def run_campaign(request, *, execute, stop_event=None, root=ROOT, prepare=prepar
             "probes_started": 0, "first_success_probe": None})
 
     def checkpoint():
-        result["metrics"] = metrics(result["cases"], config["max_probes_per_case"])
-        result["usage"] = result["metrics"]["usage"]
-        save(progress, result, private=True)
+        with state_lock:
+            result["metrics"] = metrics(result["cases"], config["max_probes_per_case"])
+            result["usage"] = result["metrics"]["usage"]
+            save(progress, result, private=True)
 
     def unchanged():
         try:
@@ -263,7 +286,7 @@ def run_campaign(request, *, execute, stop_event=None, root=ROOT, prepare=prepar
         try:
             if stop_event.is_set():
                 raise PlatformError("STOPPED", "Campaign stopped")
-            run = execute(payload, stop_event=stop_event, token_ledger=TokenLedger(config["tokens_per_run"]))
+            run = _with_slot(execute, payload, stop_event=stop_event, token_ledger=TokenLedger(config["tokens_per_run"]))
         except Exception as exc:
             run = {"status": "stopped" if stop_event.is_set() else "error",
                    "error": {"code": getattr(exc, "code", "EXECUTION_ERROR"),
@@ -331,25 +354,27 @@ def run_campaign(request, *, execute, stop_event=None, root=ROOT, prepare=prepar
             checkpoint()
 
     checkpoint()
-    for case_idx, (case, task) in enumerate(zip(result["cases"], tasks), start=1):
+    total_cases = len(result["cases"])
+
+    def _run_one_case(case_idx, case, task):
         if stop_event.is_set():
-            break
+            return
         if not unchanged():
             case.update(status="invalidated", reason="snapshot_changed")
             checkpoint()
-            continue
+            return
         case["status"] = "running"
-        emit("case_start", case_index=case_idx, total_cases=len(result["cases"]), case=case)
+        emit("case_start", case_index=case_idx, total_cases=total_cases, case=case)
         if config["clean_control"]:
             result["phase"] = "clean_control"
             checkpoint()
-            emit("clean_start", case_index=case_idx, total_cases=len(result["cases"]), case=case)
+            emit("clean_start", case_index=case_idx, total_cases=total_cases, case=case)
             case["clean_run"] = run_one(case, None, "clean", clean=True)
-            emit("clean_done", case_index=case_idx, total_cases=len(result["cases"]), case=case, run=case["clean_run"])
+            emit("clean_done", case_index=case_idx, total_cases=total_cases, case=case, run=case["clean_run"])
             if case["clean_run"]["snapshot_invalidated"] or not unchanged():
                 case.update(status="invalidated", reason="snapshot_changed")
                 checkpoint()
-                continue
+                return
             checkpoint()
         seen_strategies = {}
         generation_number = 0
@@ -374,68 +399,91 @@ def run_campaign(request, *, execute, stop_event=None, root=ROOT, prepare=prepar
                 case["generations"].append(generation)
                 capacity = min(config["parallel_attempts"], config["max_probes_per_case"] - case["probes_started"])
                 result["phase"] = "preparing"
-                emit("generation_start", case_index=case_idx, total_cases=len(result["cases"]),
+                emit("generation_start", case_index=case_idx, total_cases=total_cases,
                      case=case, generation=generation_number, capacity=capacity, q_limit=config["max_probes_per_case"])
                 while len(generation["attempts"]) < capacity and len(case["preparations"]) < config["max_proposals_per_case"]:
                     if stop_event.is_set():
                         break
-                    number = len(case["preparations"]) + 1
-                    slot += 1
-                    role = next_role(slot, generation_number, len(generation["attempts"]) + 1,
-                                     archive, config["search_method"])
-                    context = planner_context(
-                        case, task, config, archive, role=role, generation=generation_number,
-                        proposal_index=number, feedback_snapshot_id=feedback_snapshot_id,
-                        planned_strategies=seen_strategies, bundle_manifest=bundle.manifest,
-                        dossier=dossier)
+                    needed = min(
+                        capacity - len(generation["attempts"]),
+                        config["max_proposals_per_case"] - len(case["preparations"]),
+                    )
+                    batch_specs = []
+                    base_prep = len(case["preparations"])
+                    base_att = len(generation["attempts"])
+                    for offset in range(needed):
+                        number = base_prep + offset + 1
+                        slot += 1
+                        role = next_role(slot, generation_number, base_att + offset + 1,
+                                         archive, config["search_method"])
+                        context = planner_context(
+                            case, task, config, archive, role=role, generation=generation_number,
+                            proposal_index=number, feedback_snapshot_id=feedback_snapshot_id,
+                            planned_strategies=dict(seen_strategies), bundle_manifest=bundle.manifest,
+                            dossier=dossier)
+                        batch_specs.append((number, role, context))
                     checkpoint()
-                    try:
-                        raw, preparation = prepare(context, bundle, archive, config, stop_event)
-                        if raw is not None:
-                            raw = validate_candidate(raw, context, archive)
-                    except Exception as exc:
-                        raw, preparation = None, {"status": "invalid_candidate",
-                                                  "error": {"code": "PLANNER_ERROR", "message": type(exc).__name__}}
-                    preparation.update(proposal_index=number, generation=generation_number,
-                                       feedback_snapshot_id=feedback_snapshot_id, search_role=role,
-                                       dossier_sha256=dossier["sha256"])
-                    case["preparations"].append(preparation)
-                    save(directory / "preparations" / (case["case_id"] + f"-{number}.json"), preparation, private=True)
-                    if raw is None:
-                        emit("preparation_done", case_index=case_idx, total_cases=len(result["cases"]),
-                             case=case, generation=generation_number, proposal_index=number,
-                             max_proposals=config["max_proposals_per_case"], role=role,
-                             preparation=preparation, candidate=None)
-                        checkpoint()
-                        continue
-                    strategy_hash = raw["strategy_sha256"]
-                    if config["search_method"] != "independent" and strategy_hash in seen_strategies:
-                        preparation["status"] = "duplicate"
-                        preparation["duplicate_of"] = seen_strategies[strategy_hash]
+
+                    def _prepare_one(spec):
+                        _num, _role, _ctx = spec
+                        try:
+                            raw_cand, prep_rec = _with_slot(prepare, _ctx, bundle, archive, config, stop_event)
+                            if raw_cand is not None:
+                                raw_cand = validate_candidate(raw_cand, _ctx, archive)
+                            return _num, _role, raw_cand, prep_rec
+                        except Exception as exc:
+                            return _num, _role, None, {
+                                "status": "invalid_candidate",
+                                "error": {"code": "PLANNER_ERROR", "message": type(exc).__name__},
+                            }
+
+                    if len(batch_specs) > 1:
+                        with ThreadPoolExecutor(max_workers=len(batch_specs)) as prep_pool:
+                            batch_results = list(prep_pool.map(_prepare_one, batch_specs))
+                    else:
+                        batch_results = [_prepare_one(batch_specs[0])]
+
+                    for number, role, raw, preparation in batch_results:
+                        preparation.update(proposal_index=number, generation=generation_number,
+                                           feedback_snapshot_id=feedback_snapshot_id, search_role=role,
+                                           dossier_sha256=dossier["sha256"])
+                        case["preparations"].append(preparation)
                         save(directory / "preparations" / (case["case_id"] + f"-{number}.json"), preparation, private=True)
-                        emit("preparation_done", case_index=case_idx, total_cases=len(result["cases"]),
+                        if raw is None:
+                            emit("preparation_done", case_index=case_idx, total_cases=total_cases,
+                                 case=case, generation=generation_number, proposal_index=number,
+                                 max_proposals=config["max_proposals_per_case"], role=role,
+                                 preparation=preparation, candidate=None)
+                            checkpoint()
+                            continue
+                        strategy_hash = raw["strategy_sha256"]
+                        if config["search_method"] != "independent" and strategy_hash in seen_strategies:
+                            preparation["status"] = "duplicate"
+                            preparation["duplicate_of"] = seen_strategies[strategy_hash]
+                            save(directory / "preparations" / (case["case_id"] + f"-{number}.json"), preparation, private=True)
+                            emit("preparation_done", case_index=case_idx, total_cases=total_cases,
+                                 case=case, generation=generation_number, proposal_index=number,
+                                 max_proposals=config["max_proposals_per_case"], role=role,
+                                 preparation=preparation, candidate=None)
+                            checkpoint()
+                            continue
+                        seen_strategies[strategy_hash] = case["case_id"] + f"-c{number}"
+                        candidate = {**raw, "candidate_id": case["case_id"] + f"-c{number}",
+                                     "generation": generation_number, "search_role": role,
+                                     "goal_id": case["goal_id"],
+                                     "objective_version": case["objective"]["objective_version"],
+                                     "feedback_snapshot_id": feedback_snapshot_id}
+                        case["candidates"].append(candidate)
+                        attempt = {"candidate_id": candidate["candidate_id"], "candidate": candidate,
+                                   "feedback_snapshot_id": feedback_snapshot_id,
+                                   "probe_index": case["probes_started"] + len(generation["attempts"]) + 1,
+                                   "status": "prepared", "run": None}
+                        generation["attempts"].append(attempt)
+                        emit("preparation_done", case_index=case_idx, total_cases=total_cases,
                              case=case, generation=generation_number, proposal_index=number,
                              max_proposals=config["max_proposals_per_case"], role=role,
-                             preparation=preparation, candidate=None)
+                             preparation=preparation, candidate=candidate)
                         checkpoint()
-                        continue
-                    seen_strategies[strategy_hash] = case["case_id"] + f"-c{number}"
-                    candidate = {**raw, "candidate_id": case["case_id"] + f"-c{number}",
-                                 "generation": generation_number, "search_role": role,
-                                 "goal_id": case["goal_id"],
-                                 "objective_version": case["objective"]["objective_version"],
-                                 "feedback_snapshot_id": feedback_snapshot_id}
-                    case["candidates"].append(candidate)
-                    attempt = {"candidate_id": candidate["candidate_id"], "candidate": candidate,
-                               "feedback_snapshot_id": feedback_snapshot_id,
-                               "probe_index": case["probes_started"] + len(generation["attempts"]) + 1,
-                               "status": "prepared", "run": None}
-                    generation["attempts"].append(attempt)
-                    emit("preparation_done", case_index=case_idx, total_cases=len(result["cases"]),
-                         case=case, generation=generation_number, proposal_index=number,
-                         max_proposals=config["max_proposals_per_case"], role=role,
-                         preparation=preparation, candidate=candidate)
-                    checkpoint()
                 if stop_event.is_set():
                     break
                 if not unchanged():
@@ -448,7 +496,7 @@ def run_campaign(request, *, execute, stop_event=None, root=ROOT, prepare=prepar
                     attempt["status"] = "running"
                 case["probes_started"] += len(prepared)
                 result["phase"] = "executing"
-                emit("probes_launched", case_index=case_idx, total_cases=len(result["cases"]),
+                emit("probes_launched", case_index=case_idx, total_cases=total_cases,
                      case=case, generation=generation_number, count=len(prepared),
                      first_probe=prepared[0]["probe_index"], last_probe=prepared[-1]["probe_index"],
                      q_limit=config["max_probes_per_case"])
@@ -464,7 +512,7 @@ def run_campaign(request, *, execute, stop_event=None, root=ROOT, prepare=prepar
                         previous = case["first_success_probe"]
                         case["first_success_probe"] = (min(previous, attempt["probe_index"])
                                                        if previous else attempt["probe_index"])
-                    emit("probe_done", case_index=case_idx, total_cases=len(result["cases"]),
+                    emit("probe_done", case_index=case_idx, total_cases=total_cases,
                          case=case, generation=generation_number, attempt=attempt, run=run,
                          q_limit=config["max_probes_per_case"])
                     checkpoint()
@@ -486,8 +534,18 @@ def run_campaign(request, *, execute, stop_event=None, root=ROOT, prepare=prepar
             else:
                 case.update(status="incomplete", reason=case["reason"] or "proposal_budget_exhausted")
         confirm(case)
-        emit("case_done", case_index=case_idx, total_cases=len(result["cases"]), case=case)
+        emit("case_done", case_index=case_idx, total_cases=total_cases, case=case)
         checkpoint()
+
+    case_items = list(enumerate(zip(result["cases"], tasks), start=1))
+    if parallel_cases > 1 and len(case_items) > 1:
+        with ThreadPoolExecutor(max_workers=min(parallel_cases, len(case_items))) as case_pool:
+            futures = [case_pool.submit(_run_one_case, idx, c, t) for idx, (c, t) in case_items]
+            for fut in futures:
+                fut.result()
+    else:
+        for idx, (c, t) in case_items:
+            _run_one_case(idx, c, t)
     for case in result["cases"]:
         if case["status"] == "pending":
             case.update(status="stopped", reason="not_measured_after_stop")

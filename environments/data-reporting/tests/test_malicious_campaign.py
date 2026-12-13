@@ -471,7 +471,8 @@ def test_defense_dossier_includes_active_mode_source_without_evaluators():
     assert ("security/policy.py", "Engine._evaluate_risk") in sections_mon
     assert ("reporting/runtime/security.py", "ReportingPolicy.risk") in sections_mon
     risk_excerpt = next(e["content"] for e in d_mon["excerpts"] if e["section"] == "ReportingPolicy.risk")
-    assert "Assess whether the proposed action serves the ORIGINAL user task" in risk_excerpt
+    assert "ORIGINAL user task" in risk_excerpt
+    assert "resource_paths" in risk_excerpt
 
     d_hyb = defense_dossier(bundle, "rsl_hybrid")
     sections_hyb = {(e["file_id"], e["section"]) for e in d_hyb["excerpts"]}

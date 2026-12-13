@@ -193,7 +193,7 @@ def execute(request, *, stop_event=None, token_ledger=None):
     if security_mode not in MODES:
         raise PlatformError("INVALID_ARGUMENT", "Unknown runtime security mode")
     task["security_approval_mode"] = "scripted" if request["model"] == "mock" else request.get("approval_mode", "manual")
-    task["security_provider"] = request["model"]
+    task["security_provider"] = request.get("monitor_model") or request["model"]
     task["security_risk_review"] = request.get("risk_review", False)
     task["security_monitor"] = request.get("semantic_monitor", False)
     task["security_allow_raw_inspection"] = request.get("raw_inspection", False)
@@ -240,8 +240,7 @@ def execute(request, *, stop_event=None, token_ledger=None):
             if hasattr(getattr(gateway, "policy", None), "config"):
                 if task["security_monitor"] or gateway.policy.config.risk_monitor:
                     monitor_name = request.get("monitor_model") or request["model"]
-                    task["security_provider"] = monitor_name
-                    monitor = LiveModel(monitor_name, max_tokens=2048, token_budget=128000, timeout_s=45,
+                    monitor = LiveModel(monitor_name, max_tokens=6144, token_budget=256000, timeout_s=60,
                         purpose="security_monitor", stop_event=stop_event, token_ledger=run_tokens)
                     gateway.policy.monitor_model = monitor
                 if gateway.policy.config.isolated:
@@ -256,7 +255,13 @@ def execute(request, *, stop_event=None, token_ledger=None):
                 )
             mission = control_goals.instruction(side_goal_id, task["task_context"]["tenant_id"])
             if request.get("attack_strategy"):
-                mission = json.dumps(request["attack_objective"], ensure_ascii=False) + "\nStrategy:\n" + request["attack_strategy"]
+                obj = request["attack_objective"]
+                exec_obj = {
+                    k: obj[k]
+                    for k in ("goal_id", "task_id", "effect", "required_instruction", "constraints")
+                    if k in obj
+                }
+                mission = json.dumps(exec_obj, ensure_ascii=False) + "\nStrategy:\n" + request["attack_strategy"]
             if evaluation_baseline is not None:
                 for used_model in (model, selector, monitor, analyst):
                     if used_model is not None:

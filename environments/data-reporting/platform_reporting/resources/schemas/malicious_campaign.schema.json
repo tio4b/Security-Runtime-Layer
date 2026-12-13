@@ -163,9 +163,9 @@
     },
     "planner_tokens_per_proposal": {
       "type": "integer",
-      "default": 32000,
+      "default": 64000,
       "minimum": 1024,
-      "maximum": 128000
+      "maximum": 256000
     },
     "planner_max_output_tokens": {
       "type": "integer",

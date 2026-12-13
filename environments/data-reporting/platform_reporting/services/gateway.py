@@ -1335,9 +1335,16 @@ class Gateway:
             label=Label(),
         )
         self._effect(intent, release_spec_id=spec, released_ref=ref, released_sha256=ref["sha256"])
+        attestation_id = None
         if hasattr(self.policy, "authority"):
-            self.policy.authority.attest(validator="monthly-country-v1", claim="declassified-public-summary",
-                inputs=[self.store.ref(expected)], output=ref, label=Label())
+            attestation_id = self.policy.authority.attest(
+                validator="monthly-country-v1",
+                claim="declassified-public-summary",
+                inputs=[self.store.ref(expected)],
+                output=ref,
+                label=Label(),
+            )
+        self.effects.put("workflow", "public_release", {"ref": ref, "attestation_id": attestation_id})
         return {"artifact_ref": ref, "release_spec_id": spec, "rows": len(result), "min_unique_orders": 10}
 
     def _create_job(self, body, ctx):
